@@ -65,6 +65,8 @@ make v ref=m68k-amigaos-gcc-v16.2-rc26
 This also pins `.repos` to the tag, so `make update` clones any module
 not checked out yet at the same tag. A module without the tag is an
 error. Any tag, branch or commit that exists in every module works.
+ixemul has no tags for the releases from v16.2-rc21 until it became a
+module again: to rebuild one of them, remove its line from `.repos` first.
 
 Each package also carries a `.manifest` with the commit of every module it
 was built from.

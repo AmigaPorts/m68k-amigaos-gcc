@@ -27,6 +27,10 @@ and time:
 make v date=2021-04-01
 ```
 
+A module with no commit before the date is an error. ixemul's history
+starts on 2026-11-24: for an earlier date, remove its line from `.repos`
+first.
+
 ### Switching all modules back to their branches
 
 `make v` without arguments switches every module back to its branch:
