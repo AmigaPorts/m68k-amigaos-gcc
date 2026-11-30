@@ -2060,9 +2060,10 @@ check-gcc-c: $(MIN_IF_MISSING) $(BOARD_PREREQ)
 # are left in projects/libnix/test and rebuilt on every run (-B), since they do
 # not depend on the compiler.  The tests run with their build directory as the
 # current one, where they may create files and popen starts itself: volamos's
-# own default, SYS:, is shared by all its runs.
+# own default, SYS:, is shared by all its runs.  The libnix4 test runs on the
+# installed libnix4.library, which min doesn't build.
 .PHONY: check-libnix
-check-libnix: $(MIN_IF_MISSING) $(SIM_PREREQ)
+check-libnix: $(MIN_IF_MISSING) $(call if-missing,$(BUILD)/libnix/libb/libnix4.library,libnix4.library) $(SIM_PREREQ)
 	set -o pipefail; $(MAKE) --no-print-directory -B -C $(PROJECTS)/libnix/test check-target \
 	  CROSS_CC=$(PREFIX)/bin/$(TARGET)-gcc SIM=$(SIM_BIN) \
 	  SIMFLAGS="--stack 4K --sanitize --dirty-heap -V TESTS:$(PROJECTS)/libnix/test/build --cwd TESTS:" \
