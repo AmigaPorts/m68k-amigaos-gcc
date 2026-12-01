@@ -16,6 +16,7 @@ specific to the Amiga.
 
 - [Libraries](libraries.md): calling AmigaOS libraries and creating your own libraries and devices.
 - [Small programs](small.md): minimizing code size, C runtime overhead, and writing programs with no C startup.
+- [Faster programs with a profile](pgo.md): profile-guided optimization, taking the profile on an Amiga or in volamos, and gcov.
 - [Workbench programs](wbstartup.md): WBStartup arguments, icon tool types, and opening a console window.
 
 <br clear="right" />
