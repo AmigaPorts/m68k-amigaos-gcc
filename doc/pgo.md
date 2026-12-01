@@ -50,12 +50,16 @@ the object's path, with every `/` replaced by `#`, below the directory that
 |---|---|
 | `-fprofile-generate=PROGDIR:prof -fprofile-prefix-path=/home/me` | `PROGDIR:prof/src#foo.gcda` |
 | `-fprofile-generate=RAM:` without `-fprofile-prefix-path` | `RAM:#home#me#src#foo.gcda` |
-| `-fprofile-generate`, no directory | `foo.gcda` in the program's current directory |
+| `-fprofile-generate`, no directory | `home/me/src/foo.gcda` below the program's current directory |
+| `-fprofile-generate=RAM:prof/` | `RAM:prof/#home#me#src#foo.gcda` |
 | `GCOV_PREFIX=RAM:prof`, `GCOV_PREFIX_STRIP=2` | `RAM:prof/src/foo.gcda` |
 
 These need a toolchain with AmigaPorts/gcc#263. Before it, a directory that
-ends in `:` got a `/` after it, which on AmigaOS names its parent; the
-directory had to exist; and without a directory the data file was skipped.
+ends in `:` or `/` got a `/` after it, which on AmigaOS names its parent;
+the directory had to exist; and without a directory the data file was
+skipped. Without `GCOV_PREFIX`, the build host's path is kept as a hierarchy
+below the current directory, so that two objects with the same name in
+different directories stay apart; its `.` and `..` are resolved.
 
 - The names can be long. FFS without long file name support keeps the first
   30 characters, and names that differ only after them overwrite each
