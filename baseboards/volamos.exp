@@ -92,12 +92,15 @@ proc sim_spawn { dest cmdline args } {
 	&& [string match "*-fstrub*" $flags]} {
 	regsub -- { --sanitize} $simflags "" simflags
     }
-    # The host's root as a volume, and the program's current directory.  A
-    # -fprofile-arcs or -fprofile-generate test reads the .gcda file at the
-    # object's absolute path on the host, and libgcov (AmigaPorts/gcc#263)
-    # writes that path below the current directory: from here it is the
-    # same file.  Files the tests make on purpose go to T:.
-    append simflags " -V HOSTROOT:/ --cwd HOSTROOT:"
+    # A -fprofile-arcs or -fprofile-generate test reads the .gcda file at
+    # the object's absolute path on the host, which is below the test
+    # directory.  Only that directory is a volume, GCDA:, and libgcov
+    # (AmigaPorts/gcc#263) strips its path from the object's and writes
+    # below GCDA: instead: the same host file.  --cwd SYS: keeps the current
+    # directory where it was; the first -V volume would otherwise take it.
+    set dir [pwd]
+    set strip [expr {[llength [file split $dir]] - 1}]
+    append simflags " -V GCDA:$dir --cwd SYS: --var GCOV_PREFIX=GCDA: --var GCOV_PREFIX_STRIP=$strip"
     return [eval remote_spawn host \{ $sim $simflags $cmdline \} $args]
 }
 
