@@ -34,9 +34,9 @@ Base-relative code is smaller and faster than absolute code. The whole
 program, libraries included, must use one data model: the driver links the
 matching variant of each runtime library.
 
-A function that is called from outside the program, such as a hook, an
-interrupt handler or a callback passed to the OS, runs with the caller's a4,
-and must load its own before it touches data:
+Functions called from outside the program, such as hooks, interrupt handlers
+and OS callbacks, run with the caller's a4 and must load their own before they
+access data:
 
 | option | loads a4 in |
 |---|---|
@@ -44,9 +44,12 @@ and must load its own before it touches data:
 | `-mrestore-a4` | every public function |
 | `-malways-restore-a4` | every function, static ones included |
 
-They load a4 with `___restore_a4` from the startup code, and keep the
-caller's. Pure programs (`-resident`) can't use them: a4 depends on which run
-of the program calls.
+They load a4 with `___restore_a4` from the startup code, and restore the
+caller's a4 on return. In a pure program (`-resident`), each run has its own
+a4, which the libnix and newlib startup code stores in the task's
+`tc_TrapData` for `___restore_a4`. There, these functions work only when
+called from the program's own task: not from an interrupt handler or another
+task.
 
 ## Code model
 
