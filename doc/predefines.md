@@ -26,6 +26,8 @@ By option:
 | `-m68881`, `-mhard-float` | `__HAVE_68881__` |
 | `-fbaserel` | `__baserel__` |
 | `-fbaserel32` | `__baserel__`, `__baserel32__` |
+| `-resident` | `__baserel__`, `__resident__` |
+| `-resident32` | `__baserel__`, `__baserel32__`, `__resident__` |
 | `-pthread` | `_REENTRANT` |
 
 `_REENTRANT` is what `-pthread` defines on other targets too.
