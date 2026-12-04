@@ -28,6 +28,20 @@ and compares them.
 | larger structures | memory: the caller passes its address in a1 |
 | `float` and `double` | fp0 with `-m68881`; d0, or d0 and d1, without |
 
+Other compilers return the larger structures differently, so a function
+that returns one links only with callers built by this compiler:
+
+| compiler | address of the returned structure |
+|---|---|
+| this one | a1 |
+| GCC 6 | a0 |
+| SAS/C | on the stack, as a hidden first argument |
+| vbcc | on the stack, as a hidden first argument; structures of up to 16 bytes come back in d0, d1, a0 and a1 |
+
+This includes `_Complex double` and `_Complex long double` results:
+`cexp()` and the other complex functions of a libm built by GCC 6 don't
+work with this compiler.
+
 ## Stack arguments
 
 By default, every argument goes on the stack: pushed from the last to the
