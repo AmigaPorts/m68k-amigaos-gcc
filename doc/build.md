@@ -37,9 +37,9 @@ done
 
 Notes:
 
-* With the `PATH` above, `make` is Homebrew's GNU make 4.x. Apple's GNU Make
-  3.81 is known to produce link failures on the same machine and project, so
-  GNU make 4.x is recommended for other projects too.
+* With the `PATH` above, `make` is Homebrew's GNU make 4.x. The toolchain
+  needs GNU make 4.2 or newer and stops with an error on Apple's 3.81, which
+  is also known to produce link failures in other projects.
 * `m68k-amigaos-gdb` must be built with `gcc` rather than the default Apple
   toolchain, for example after `brew install gcc@12`:
 

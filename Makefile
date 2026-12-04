@@ -10,6 +10,11 @@ include disable_implicite_rules.mk
 # A bare `make` prints the help, though other rules come before it
 .DEFAULT_GOAL := help
 
+# $(file <...) reads the configure commands below, and is new in 4.2
+ifneq (,$(filter 3.% 4.0% 4.1%,$(MAKE_VERSION)))
+$(error GNU make 4.2 or newer is required, not $(MAKE_VERSION): see doc/build.md)
+endif
+
 # =================================================
 # variables
 # =================================================
@@ -1064,9 +1069,9 @@ $(BUILD)/gcc/_done: $(BUILD)/gcc/Makefile $(shell find 2>/dev/null $(GCCD) -maxd
 	done
 	echo "done" >$@
 
-$(BUILD)/gcc/Makefile: Makefile $(PROJECTS)/gcc/configure $(BUILD)/binutils/_done $(GCC_PREREQUISITE_SOURCES) $(TARGET_RUNNER_WRAPPERS) $(TARGET_BUILD_TOOLS_PREREQ) $(TARGET_EXEC_WRAPPERS) $(TARGET_COMPILER_WRAPPERS) $(TARGET_PREFIXED_EXEC_WRAPPERS) | $(PREFIX_STAMP)
+$(BUILD)/gcc/Makefile: $(BUILD)/gcc.configure $(PROJECTS)/gcc/configure $(BUILD)/binutils/_done $(GCC_PREREQUISITE_SOURCES) $(TARGET_RUNNER_WRAPPERS) $(TARGET_BUILD_TOOLS_PREREQ) $(TARGET_EXEC_WRAPPERS) $(TARGET_COMPILER_WRAPPERS) $(TARGET_PREFIXED_EXEC_WRAPPERS) | $(PREFIX_STAMP)
 	mkdir -p $(BUILD)/gcc
-	$(L0)"configure gcc"$(L1) cd $(BUILD)/gcc && $(E) $(GCC_HOST_TOOLS) $(GCC_HOST_CONFIGURE_ENV) $(GCC_TARGET_CONFIGURE_ENV) $(PROJECTS)/gcc/configure $(CONFIG_GCC) $(L2)
+	$(L0)"configure gcc"$(L1) cd $(BUILD)/gcc && $(GCC_CONFIGURE) $(L2)
 
 $(PROJECTS)/gcc/configure:
 	scripts/repos clone gcc 16
@@ -1107,9 +1112,9 @@ $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done: $(TARGET_BUILD_TOOLS_BUILD)/binutils
 	$(L0)"install build-to-target binutils"$(L1) $(TARGET_BUILD_TOOLS_ENV) $(MAKE) -C $(TARGET_BUILD_TOOLS_BUILD)/binutils install-gas install-binutils install-ld $(L2)
 	@touch $@
 
-$(TARGET_BUILD_TOOLS_BUILD)/binutils/Makefile: Makefile $(PROJECTS)/binutils/configure $(BINUTILS_PREREQUISITE_SOURCES)
-	@mkdir -p $(@D)
-	$(L0)"configure build-to-target binutils"$(L1) cd $(@D) && $(E) $(TARGET_BUILD_TOOLS_ENV) $(PROJECTS)/binutils/configure $(TARGET_BUILD_BINUTILS_CONFIG) $(L2)
+$(TARGET_BUILD_TOOLS_BUILD)/binutils/Makefile: $(BUILD)/build-tools-binutils.configure $(PROJECTS)/binutils/configure $(BINUTILS_PREREQUISITE_SOURCES)
+	mkdir -p $(@D)
+	$(L0)"configure build-to-target binutils"$(L1) cd $(@D) && $(TARGET_BUILD_BINUTILS_CONFIGURE) $(L2)
 
 $(TARGET_BUILD_TOOLS_BUILD)/gcc/_done: $(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
 	$(L0)"make build-to-target gcc"$(L1) $(TARGET_BUILD_TOOLS_ENV) $(MAKE) -C $(TARGET_BUILD_TOOLS_BUILD)/gcc all-gcc $(L2)
@@ -1122,9 +1127,35 @@ $(TARGET_BUILD_TOOLS_BUILD)/gcc/_done: $(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile 
 	done
 	@touch $@
 
-$(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile: Makefile $(PROJECTS)/gcc/configure $(PROJECTS)/newlib-cygwin/newlib/configure $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
-	@mkdir -p $(@D)
-	$(L0)"configure build-to-target gcc"$(L1) cd $(@D) && $(E) $(TARGET_BUILD_TOOLS_ENV) $(PROJECTS)/gcc/configure $(TARGET_BUILD_GCC_CONFIG) $(L2)
+$(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile: $(BUILD)/build-tools-gcc.configure $(PROJECTS)/gcc/configure $(PROJECTS)/newlib-cygwin/newlib/configure $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
+	mkdir -p $(@D)
+	$(L0)"configure build-to-target gcc"$(L1) cd $(@D) && $(TARGET_BUILD_GCC_CONFIGURE) $(L2)
+endif
+
+# The configure commands above, but for gcc's version stamp (see PKGVERSION), are also kept in
+# files in $(BUILD), each rewritten only when its arguments change. The configure rules depend on
+# these files rather than on this Makefile, so that editing the rest of the Makefile does not
+# configure and build gcc and every library again.
+ifeq (,$(wildcard $(BUILD)/))
+  $(shell mkdir -p $(BUILD))
+endif
+
+GCC_CONFIGURE = $(E) $(GCC_HOST_TOOLS) $(GCC_HOST_CONFIGURE_ENV) $(GCC_TARGET_CONFIGURE_ENV) $(PROJECTS)/gcc/configure $(CONFIG_GCC)
+GCC_CONFIGURE_RECORD = $(subst $(CONFIG_VERSION),,$(GCC_CONFIGURE))
+ifneq ($(file <$(BUILD)/gcc.configure),$(GCC_CONFIGURE_RECORD))
+  $(file >$(BUILD)/gcc.configure,$(GCC_CONFIGURE_RECORD))
+endif
+
+ifneq (,$(strip $(TARGET_BUILD_TOOLS_PREREQ)))
+  TARGET_BUILD_BINUTILS_CONFIGURE = $(E) $(TARGET_BUILD_TOOLS_ENV) $(PROJECTS)/binutils/configure $(TARGET_BUILD_BINUTILS_CONFIG)
+  ifneq ($(file <$(BUILD)/build-tools-binutils.configure),$(TARGET_BUILD_BINUTILS_CONFIGURE))
+    $(file >$(BUILD)/build-tools-binutils.configure,$(TARGET_BUILD_BINUTILS_CONFIGURE))
+  endif
+
+  TARGET_BUILD_GCC_CONFIGURE = $(E) $(TARGET_BUILD_TOOLS_ENV) $(PROJECTS)/gcc/configure $(TARGET_BUILD_GCC_CONFIG)
+  ifneq ($(file <$(BUILD)/build-tools-gcc.configure),$(TARGET_BUILD_GCC_CONFIGURE))
+    $(file >$(BUILD)/build-tools-gcc.configure,$(TARGET_BUILD_GCC_CONFIGURE))
+  endif
 endif
 
 # =================================================
