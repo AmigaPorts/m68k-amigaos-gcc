@@ -1987,6 +1987,14 @@ if-missing = $(if $(filter-out $(wildcard $(1)),$(1)),$(2))
 # _libgcc_done comes after binutils, gcc and libnix
 MIN_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_libgcc_done $(BUILD)/ixemul/_done,min)
 
+# The gcc testsuites need the target libraries of the compiler they test, so they refuse to run
+# when the libraries are older than gcc.
+.PHONY: check-gcc-libs
+check-gcc-libs:
+	if [ -e $(BUILD)/gcc/_libgcc_done ] && [ $(BUILD)/gcc/_libgcc_done -ot $(BUILD)/gcc/_done ]; then \
+		echo "The target libraries are older than gcc: run make libgcc first" >&2; exit 1; \
+	fi
+
 # The quick tests, which CI runs on every build and check starts with.
 .PHONY: check-fast
 check-fast:
@@ -2044,7 +2052,7 @@ check-binutils-ld: $(call if-missing,$(BUILD)/binutils/_done,binutils)
 	@! grep -qE '^(FAIL|ERROR|XPASS|UNRESOLVED)' $(BUILD)/binutils/ld/ld.sum
 
 .PHONY: check-gcc-amigaos
-check-gcc-amigaos: $(MIN_IF_MISSING) $(BOARD_PREREQ)
+check-gcc-amigaos: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
 	@ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
 	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/gcc check-gcc-c "RUNTESTFLAGS=--target_board=$(board) gcc.target/m68k/amigaos/amigaos.exp$(RUNTEST_SIM)"$(L2)
 	@cp -f $(TESTSUITE)/gcc.sum $(TESTSUITE)/gcc-amigaos.sum; cp -f $(TESTSUITE)/gcc.log $(TESTSUITE)/gcc-amigaos.log
@@ -2076,7 +2084,7 @@ check-gcc-c-exp ?= 'execute.exp=*' \
 # gcc-execute-volamos-mcrt=ixemul.sum and check-gcc-c-volamos-mcrt=ixemul.summary.txt.
 check-gcc-c-board = $(if $(filter volamos,$(board)),,-$(subst /,,$(board)))
 .PHONY: check-gcc-c
-check-gcc-c: $(MIN_IF_MISSING) $(BOARD_PREREQ)
+check-gcc-c: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
 	ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
 	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/gcc check-gcc-c "RUNTESTFLAGS=--target_board=$(board) $(strip $(check-gcc-c-exp))$(RUNTEST_SIM)"$(L2)
 	cp -f $(TESTSUITE)/gcc.sum $(TESTSUITE)/gcc-execute$(check-gcc-c-board).sum; cp -f $(TESTSUITE)/gcc.log $(TESTSUITE)/gcc-execute$(check-gcc-c-board).log
@@ -2175,7 +2183,7 @@ check-newlib: $(NEWLIB_CHECKS)
 
 # The full C++ testsuite, slow: about as long as the rest of `check` together.
 .PHONY: check-gcc-c++
-check-gcc-c++: $(MIN_IF_MISSING) $(BOARD_PREREQ)
+check-gcc-c++: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
 	ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
 	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/gcc check-gcc-c++ "RUNTESTFLAGS=--target_board=$(board)$(RUNTEST_SIM)"$(L2)
 	{ echo '----- c++ -----'; grep '^# of' $(CXXTESTSUITE)/g++.sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(CXXTESTSUITE)/g++.sum || true; } | tee $@.summary.txt
