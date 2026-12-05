@@ -18,6 +18,7 @@ specific to the Amiga.
 - [Small programs](small.md): minimizing code size, C runtime overhead, and writing programs with no C startup.
 - [Profile-Guided Optimization](pgo.md): faster programs with feedback from runtime coverage data.
 - [Workbench programs](wbstartup.md): WBStartup arguments, icon tool types, and opening a console window.
+- [Debugging](debugging.md): gdb on a program in volamos or on an Amiga, and finding the line of an Enforcer or MuForce hit.
 
 <br clear="right" />
 
