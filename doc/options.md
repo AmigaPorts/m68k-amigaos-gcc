@@ -163,4 +163,4 @@ options picks.
 
 `-g` writes DWARF debugging information into a debug hunk of the executable,
 which `m68k-amigaos-gdb` reads. AmigaOS ignores it when loading the program;
-`m68k-amigaos-strip` removes it.
+`m68k-amigaos-strip` removes it. [Debugging](debugging.md) shows gdb at work.
