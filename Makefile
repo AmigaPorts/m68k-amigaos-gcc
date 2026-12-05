@@ -2247,10 +2247,10 @@ check-gcc-rust: $(BOARD_PREREQ)
 	@{ echo '----- rust -----'; grep '^# of' $(RUSTTESTSUITE)/rust.sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(RUSTTESTSUITE)/rust.sum || true; } | tee $@.summary.txt
 	@echo "results: $(RUSTTESTSUITE)/rust.{sum,log}"
 
-# make check in each example, with the installed toolchain. With -j they run
-# in parallel, each logged to its own file in log/. The C++ threads example
-# needs THREADS=amigaos.
+# make check in each example, with the installed toolchain.
+# With -j they run in parallel, each logged to its own file in log/.
 CHECK_EXAMPLES := \
+	check-examples-debugging \
 	check-examples-library \
 	check-examples-pthreads \
 	check-examples-wbstartup
@@ -2264,7 +2264,9 @@ check-examples: $(CHECK_EXAMPLES)
 $(CHECK_EXAMPLES): $(MIN_IF_MISSING) $(SIM_PREREQ)
 	$(L0)"$@"$(L1)$(MAKE) -C examples/$(@:check-examples-%=%) check \
 	  CC=$(PREFIX)/bin/$(TARGET)-gcc CXX=$(PREFIX)/bin/$(TARGET)-g++ \
-	  SFDC=$(SFDC_FOR_BUILD) VOLAMOS=$(SIM_BIN)$(L2)
+	  GDB=$(PREFIX)/bin/$(TARGET)-gdb SFDC=$(SFDC_FOR_BUILD) VOLAMOS=$(SIM_BIN)$(L2)
+
+check-examples-debugging: $(call if-missing,$(BUILD)/binutils/_gdb,gdb)
 
 # libc-test, musl's testsuite: its groups of tests (math, and functional for
 # printf, scanf, strto*, fnmatch, qsort and the string functions) on one C
