@@ -113,13 +113,55 @@ else
 	done
 fi
 
+# The cases of a math test: a T() line each in the tables its .c includes.
+cases() {
+	local h n=0
+	while read -r h; do
+		n=$((n + $(grep -c '^T(' "$src/src/math/$h")))
+	done < <(sed -n 's|^#include "\([a-z0-9]*/[^"]*\.h\)"|\1|p' "$src/src/math/$1.c")
+	echo "$n"
+}
+
 failed=$(sed -n "s|^FAIL .*/$group/\([^ ]*\)\.exe .*|\1|p" "$report")
 timed_out=$(sed -n "s|^FAIL .*/$group/\([^ ]*\)\.exe \[timed out.*|\1|p" "$report")
-not_built=$(for t in $failed; do [ -e "$out/$group/$t.exe" ] || echo "$t"; done)
+
+# The first compiler or linker error of test $1 in the build log, without gcc's hints.
+build_error() {
+	sed -n -e "s|.*/$1\.c:[0-9:]* error: \(.*\)|\1|p" -e "s|.*/$1\.o:.*\(undefined reference to .*\)|\1|p" \
+		"$out.$group.log" | sed -n '1{s/; did you mean.*//;s/ \[-W[^]]*\]$//;p}'
+}
+
+# In the style of DejaGnu: a test that failed to build is unresolved, not failed.
 echo "----- libc-test $group $crt $cflags -----"
-echo "$tests tests, $(echo -n "$failed" | grep -c '') failed:"
-echo "$failed" | paste -sd' ' -
-[ -z "$timed_out" ] || echo "timed out after ${LIBC_TEST_TIMEOUT:-120} s: $(echo "$timed_out" | paste -sd' ' -)"
-[ -z "$not_built" ] || echo "$(echo -n "$not_built" | grep -c '') did not build: $(echo "$not_built" | paste -sd' ' -)"
+n_failed=0 n_unresolved=0
+for t in $failed; do
+	if [ ! -e "$out/$group/$t.exe" ]; then
+		error=$(build_error "$t")
+		echo "UNRESOLVED: $t (build failed${error:+: $error})"
+		n_unresolved=$((n_unresolved + 1))
+	elif echo "$timed_out" | grep -qx "$t"; then
+		echo "FAIL: $t (timed out after ${LIBC_TEST_TIMEOUT:-120} s)"
+		n_failed=$((n_failed + 1))
+	else
+		echo "FAIL: $t"
+		n_failed=$((n_failed + 1))
+	fi
+done
+[ -z "$failed" ] || echo
+
+printf '%-22s%s\n' "tests:" "$tests"
+[ "$n_failed" = 0 ] || printf '%-22s%s\n' "unexpected failures:" "$n_failed"
+if [ "$n_unresolved" != 0 ]; then
+	unresolved="$n_unresolved"
+	# Each functional test is a program of its own checks, which have no table to count.
+	if [ "$group" = math ]; then
+		skipped=0 all=0
+		for t in $failed; do [ -e "$out/$group/$t.exe" ] || skipped=$((skipped + $(cases "$t"))); done
+		for f in "$src"/src/math/*.c; do f=${f##*/}; all=$((all + $(cases "${f%.c}"))); done
+		unresolved="$unresolved ($skipped of $all cases)"
+	fi
+	printf '%-22s%s\n' "unresolved tests:" "$unresolved"
+fi
 echo "results: $report, and <test>.err for each test"
+echo
 [ -z "$failed" ]
