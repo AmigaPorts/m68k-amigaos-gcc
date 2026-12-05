@@ -1,7 +1,7 @@
-Short: AmiSSL, OpenSSL 3.x for AmigaOS
-Version: 5.27
-Url: https://github.com/jens-maus/amissl/releases/download/5.27/AmiSSL-5.27-SDK.lha
-Sha256: 5003bef8c5930354d16b0ce7196d71b2811891c42fad38a9238c5ce4098ad42a
+Short: AmiSSL, OpenSSL 4.x for AmigaOS
+Version: 6.2
+Url: https://github.com/jens-maus/amissl/releases/download/6.2/AmiSSL-6.2-SDK.lha
+Sha256: 7aad7bebb642d3b3e7ac3efc845955a7ed4cdce9320429d7620628d56c8ba4cc
 
 AmiSSL/Developer/Autodocs/amissl.doc
 AmiSSL/Developer/Autodocs/amisslmaster.doc
@@ -80,6 +80,7 @@ AmiSSL/Developer/include/openssl/ec.h
 AmiSSL/Developer/include/openssl/ecdh.h
 AmiSSL/Developer/include/openssl/ecdsa.h
 AmiSSL/Developer/include/openssl/ecerr.h
+AmiSSL/Developer/include/openssl/ech.h
 AmiSSL/Developer/include/openssl/encoder.h
 AmiSSL/Developer/include/openssl/encodererr.h
 AmiSSL/Developer/include/openssl/engine.h
@@ -124,6 +125,7 @@ AmiSSL/Developer/include/openssl/pkcs12.h
 AmiSSL/Developer/include/openssl/pkcs12err.h
 AmiSSL/Developer/include/openssl/pkcs7.h
 AmiSSL/Developer/include/openssl/pkcs7err.h
+AmiSSL/Developer/include/openssl/posix_time.h
 AmiSSL/Developer/include/openssl/prov_ssl.h
 AmiSSL/Developer/include/openssl/proverr.h
 AmiSSL/Developer/include/openssl/provider.h
