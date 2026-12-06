@@ -116,7 +116,9 @@ make check-libc-test libc-test-group=functional libc-test-crt=newlib libc-test-c
 ```
 
 The failures it finds are tracked in
-[#239](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/239).
+[#239](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/239). Those we
+don't plan to fix are listed in `scripts/libc-test`: the summary shows them
+as XFAIL, and the run still passes.
 
 ## Tested configurations
 

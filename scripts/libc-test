@@ -15,7 +15,8 @@
 # of runtest.exe, which needs fork(); and libtest.a has only the helpers these
 # groups need, as the others need POSIX headers.  The tests run under $SIM, or
 # the volamos in <prefix>/bin.  Prints the failures, a test that does not build
-# among them, and exits with status 1 if there are any.
+# among them, and exits with status 1 if there are any besides
+# expected_failures(), or if one of those passes.
 #
 #   scripts/libc-test --run <volamos> [volamos options...] <test.exe>
 #
@@ -29,6 +30,16 @@ set -euo pipefail
 functional_tests="snprintf swprintf sscanf fscanf fwscanf strtod strtod_simple strtod_long strtof
 	strtol strtold fnmatch qsort string string_memcpy string_memmem string_memset string_strchr
 	string_strcspn string_strstr"
+
+# The tests of group $1 that are expected to fail on runtime $2, with status 1:
+# a crash or a timeout is still a failure.
+expected_failures() {
+	case $1/$2 in
+	# swprintf needs UTF-8, and newlib is built with --disable-newlib-mb; newlib's
+	# fwscanf() reads no hex floats, and %n doesn't count white space
+	functional/newlib) echo "swprintf fwscanf" ;;
+	esac
+}
 
 usage() {
 	echo "usage: $0 [--group math|functional] <libc-test> <outdir> <prefix> <crt> [cflags...]" >&2
@@ -133,7 +144,8 @@ build_error() {
 
 # In the style of DejaGnu: a test that failed to build is unresolved, not failed.
 echo "----- libc-test $group $crt $cflags -----"
-n_failed=0 n_unresolved=0
+xfail=$(expected_failures "$group" "$crt")
+n_failed=0 n_unresolved=0 n_xfail=0 n_xpass=0
 for t in $failed; do
 	if [ ! -e "$out/$group/$t.exe" ]; then
 		error=$(build_error "$t")
@@ -142,15 +154,26 @@ for t in $failed; do
 	elif echo "$timed_out" | grep -qx "$t"; then
 		echo "FAIL: $t (timed out after ${LIBC_TEST_TIMEOUT:-120} s)"
 		n_failed=$((n_failed + 1))
+	elif [[ " $xfail " == *" $t "* ]] && grep -q "/$group/$t\.exe \[status 1\]$" "$report"; then
+		echo "XFAIL: $t"
+		n_xfail=$((n_xfail + 1))
 	else
 		echo "FAIL: $t"
 		n_failed=$((n_failed + 1))
 	fi
 done
-[ -z "$failed" ] || echo
+for t in $xfail; do
+	if ! echo "$failed" | grep -qx "$t"; then
+		echo "XPASS: $t"
+		n_xpass=$((n_xpass + 1))
+	fi
+done
+[ -z "$failed$xfail" ] || echo
 
 printf '%-22s%s\n' "tests:" "$tests"
 [ "$n_failed" = 0 ] || printf '%-22s%s\n' "unexpected failures:" "$n_failed"
+[ "$n_xpass" = 0 ] || printf '%-22s%s\n' "unexpected successes:" "$n_xpass"
+[ "$n_xfail" = 0 ] || printf '%-22s%s\n' "expected failures:" "$n_xfail"
 if [ "$n_unresolved" != 0 ]; then
 	unresolved="$n_unresolved"
 	# Each functional test is a program of its own checks, which have no table to count.
@@ -164,4 +187,4 @@ if [ "$n_unresolved" != 0 ]; then
 fi
 echo "results: $report, and <test>.err for each test"
 echo
-[ -z "$failed" ]
+[ $((n_failed + n_unresolved + n_xpass)) = 0 ]
