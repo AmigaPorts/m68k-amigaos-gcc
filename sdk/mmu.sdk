@@ -1,7 +1,7 @@
 Short: m68k MMU control library
-Version: 47.12
+Version: 47.12.1
 Url: http://aminet.net/docs/misc/MuManual.lha
-Sha256: 3262b12f0b7f53975e226c2f3ccfdf0559b9b8a5903d81134520f0313d8443bd
+Sha256: 335d16a5ed1bd12cd97278b62a2b37813b40571a4564261ddf7a6779d7034fed
 
 MuManual/Autodocs/68040 = 68040.guide 
 MuManual/Autodocs/68040.doc
@@ -53,7 +53,6 @@ MuManual/fd/68060_lib.fd = 68060.fd
 MuManual/fd/680x0_lib.fd = 680x0.fd
 MuManual/fd/disassembler_lib.fd = disassembler.fd
 MuManual/fd/mmu_lib.fd = mmu.fd
-patch : mmu_lib.sfd.diff
 MuManual/sfd/68040_lib.sfd = 68040.sfd
 MuManual/sfd/68060_lib.sfd = 68060.sfd
 MuManual/sfd/680x0_lib.sfd = 680x0.sfd
