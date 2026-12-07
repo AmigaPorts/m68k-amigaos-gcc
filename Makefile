@@ -512,7 +512,7 @@ help:
 	echo "make volamos             install the volamos simulator used by the testsuite"
 	echo "make check               run the pre-release tests (doc/testing.md)"
 	echo "make check-fast          run the quick tests, which CI runs on every build"
-	echo "make check-<suite>       run one testsuite: gcc-amigaos, gcc-c, gcc-c++, newlib, libnix, libc-test, examples, ..."
+	echo "make check-<suite>       run one testsuite: gcc-amigaos, gcc-m68k, gcc-c, gcc-c++, newlib, libnix, libc-test, examples, ..."
 	echo "make update              perform git pull for all targets"
 	echo "make update-<target>     perform git pull for the given target"
 	echo "make sdk-<sdk>           install the sdk <sdk> (sdk/<sdk>.sdk)"
@@ -2002,6 +2002,7 @@ check-fast:
 	$(MAKE) --no-print-directory check-binutils
 	$(MAKE) --no-print-directory check-sfdc
 	$(MAKE) --no-print-directory check-gcc-amigaos
+	$(MAKE) --no-print-directory check-gcc-m68k
 	$(MAKE) --no-print-directory check-libnix
 	$(MAKE) --no-print-directory check-libpthread
 
@@ -2051,15 +2052,18 @@ check-binutils-ld: $(call if-missing,$(BUILD)/binutils/_done,binutils)
 	@grep -qE '^PASS' $(BUILD)/binutils/ld/ld.sum
 	@! grep -qE '^(FAIL|ERROR|XPASS|UNRESOLVED)' $(BUILD)/binutils/ld/ld.sum
 
-.PHONY: check-gcc-amigaos
-check-gcc-amigaos: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
+# gcc's tests for AmigaOS, and those for any m68k target.
+check-gcc-amigaos: gcc-target-exp = gcc.target/m68k/amigaos/amigaos.exp
+check-gcc-m68k: gcc-target-exp = gcc.target/m68k/m68k.exp
+.PHONY: check-gcc-amigaos check-gcc-m68k
+check-gcc-amigaos check-gcc-m68k: check-gcc-%: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
 	@ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
-	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/gcc check-gcc-c "RUNTESTFLAGS=--target_board=$(board) gcc.target/m68k/amigaos/amigaos.exp$(RUNTEST_SIM)"$(L2)
-	@cp -f $(TESTSUITE)/gcc.sum $(TESTSUITE)/gcc-amigaos.sum; cp -f $(TESTSUITE)/gcc.log $(TESTSUITE)/gcc-amigaos.log
-	@{ echo '----- amigaos.exp -----'; grep '^# of' $(TESTSUITE)/gcc-amigaos.sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(TESTSUITE)/gcc-amigaos.sum || true; } | tee $@.summary.txt
-	@echo "results: $(TESTSUITE)/gcc-amigaos.{sum,log}"
-	@test ! -f $(PROJECTS)/gcc/gcc/testsuite/gcc.target/m68k/amigaos/amigaos.exp || grep -q '^# of expected passes' $(TESTSUITE)/gcc-amigaos.sum
-	@! grep -qE '^(FAIL|ERROR|XPASS)' $(TESTSUITE)/gcc-amigaos.sum
+	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/gcc check-gcc-c "RUNTESTFLAGS=--target_board=$(board) $(gcc-target-exp)$(RUNTEST_SIM)"$(L2)
+	@cp -f $(TESTSUITE)/gcc.sum $(TESTSUITE)/gcc-$*.sum; cp -f $(TESTSUITE)/gcc.log $(TESTSUITE)/gcc-$*.log
+	@{ echo '----- $*.exp -----'; grep '^# of' $(TESTSUITE)/gcc-$*.sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(TESTSUITE)/gcc-$*.sum || true; } | tee $@.summary.txt
+	@echo "results: $(TESTSUITE)/gcc-$*.{sum,log}"
+	@test ! -f $(PROJECTS)/gcc/gcc/testsuite/$(gcc-target-exp) || grep -q '^# of expected passes' $(TESTSUITE)/gcc-$*.sum
+	@! grep -qE '^(FAIL|ERROR|XPASS)' $(TESTSUITE)/gcc-$*.sum
 
 # check-gcc-c runs all of execute.exp, and the gcc.dg tests that need the C library's C99
 # math functions (c99_runtime, or HAVE_C99_RUNTIME from builtins-config.h), which only

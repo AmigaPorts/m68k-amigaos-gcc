@@ -478,6 +478,8 @@ jobs:
             build-*/gcc/gcc/testsuite/gcc/gcc-execute*.log
             build-*/gcc/gcc/testsuite/gcc/gcc-amigaos.sum
             build-*/gcc/gcc/testsuite/gcc/gcc-amigaos.log
+            build-*/gcc/gcc/testsuite/gcc/gcc-m68k.sum
+            build-*/gcc/gcc/testsuite/gcc/gcc-m68k.log
             build-*/gcc/gcc/testsuite/g++/g++.sum
             build-*/gcc/gcc/testsuite/g++/g++.log
             build-*/newlib/newlib/testsuite/*/newlib.sum

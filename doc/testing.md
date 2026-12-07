@@ -41,6 +41,7 @@ on every build.
 | target | `check` | `check-fast` | what |
 |---|---|---|---|
 | `check-gcc-amigaos` | yes | yes | gcc's AmigaOS target tests (`amigaos.exp`) |
+| `check-gcc-m68k` | yes | yes | gcc's tests for any m68k target (`m68k.exp`) |
 | `check-gcc-c` | yes | | gcc's `execute.exp` under the simulator |
 | `check-gcc-c++` | yes | | the whole g++ testsuite (slow) |
 | `check-gcc-rust` | | | the gccrs testsuite, for a toolchain built with `ADDLANG=rust`. It only reports, as its standing failures are test bugs on this target |
@@ -70,7 +71,7 @@ make check SIM=~/src/volamos/target/release/volamos
 
 A board is a `baseboards/*.exp` file: the compiler flags the tests are built
 with and the simulator that runs them. `board=` picks one for `check-gcc-amigaos`,
-`check-gcc-c` and `check-gcc-c++`, and defaults to `volamos`, which runs
+`check-gcc-m68k`, `check-gcc-c` and `check-gcc-c++`, and defaults to `volamos`, which runs
 the tests on a 68000 under volamos.
 
 Options after `volamos` and a slash are added to every compile and link, so
