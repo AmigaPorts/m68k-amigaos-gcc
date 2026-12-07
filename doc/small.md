@@ -26,7 +26,7 @@ the programs that use it.
 | `-mregparm=N` | passes the first N arguments in registers: shorter calls, see [below](#-mregparmn) |
 | `-Wl,--gc-sections` | drops the unused functions and variables of libstdc++, and the program's unused inline functions, see [below](#-wl--gc-sections) |
 | `-ffunction-sections -fdata-sections -Wl,--gc-sections` | drops unreferenced functions and variables, see [below](#-ffunction-sections--fdata-sections--wl--gc-sections) |
-| `-fno-exceptions`, `-fno-rtti` | C++ without exception handling or type information, see [C++](#c) |
+| `-fno-exceptions`, `-fno-rtti`, `-fno-threadsafe-statics` | C++ without exception handling, type information or locking of `static` variables, see [C++](#c) |
 | `-m68020-60` | 68020 instructions, such as 32-bit multiplication and division, instead of calls; the program no longer runs on a 68000, see [options.md](options.md#cpu-and-fpu) |
 | `-m68881` | with a 68020 or later CPU, FPU instructions instead of the software floating point in libgcc and libm |
 
@@ -133,13 +133,14 @@ another project.
 |---|---|
 | `-fno-exceptions` | no exception handling: `throw` and `try` are errors, the program has no exception tables, and `new` aborts instead of throwing `std::bad_alloc` |
 | `-fno-rtti` | no type information: `typeid` and a `dynamic_cast` that needs a check at run time are errors |
+| `-fno-threadsafe-statics` | no locking when a function's `static` variables are initialized, on its first call: for single-threaded programs |
 
 With `-fno-exceptions`, g++ also leaves out the runtime that handles
 exceptions, and links an `operator new` that aborts. libstdc++ itself is
 built with exceptions, so the runtime still comes in with library code that
 throws, such as a `std::vector` that grows. With newlib and `-Os -s`:
 
-| program | default | both options | both, and `-Wl,--gc-sections` |
+| program | default | `-fno-exceptions -fno-rtti` | and `-Wl,--gc-sections` |
 |---|---|---|---|
 | an empty `main()` | 16,164 | 5,656 | 5,656 |
 | `new` and `delete` of an `int` | 50,600 | 9,608 | 9,188 |
@@ -177,8 +178,23 @@ int main()
 }
 ```
 
-The two options save more in a program with many classes and functions of
-its own, and that uses little of libstdc++.
+`-fno-exceptions` and `-fno-rtti` save more in a program with many classes
+and functions of its own, and that uses little of libstdc++.
+
+`-fno-threadsafe-statics` saves about 1.5 KB, the locking code in libstdc++,
+in a program with a variable like this, whose constructor runs on the first
+call:
+
+```c++
+const Table &table()
+{
+    static Table t;
+    return t;
+}
+```
+
+A variable with a constant initializer, such as `static int n = 1;`, needs no
+locking.
 
 ## Without startup code
 
