@@ -2,49 +2,49 @@ Part of the [Amiga GCC User's Manual](manual.md).
 
 # Small programs
 
-Most of a small program is the C runtime it links: the startup code, and the
-library functions it calls. Then come the options that change the code.
+Most of the code in a small program comes from the C runtime: the startup code
+and the library functions that the program calls. Compiler options reduce the
+size of the rest.
 
 ## The C runtime
 
 [C runtimes](runtimes.md#size) lists the size of the same programs with each
-runtime. libnix (`-mcrt=nix20`, or `-mcrt=nix13` for Kickstart 1.3) makes the
-smallest: an empty program is under 2 KB, against about 6 KB with newlib and
-15 KB with clib2. `-mcrt=library` keeps most of libnix in `libnix4.library`, shared by
-the programs that use it.
+runtime. libnix (`-mcrt=nix20`, or `-mcrt=nix13` for Kickstart 1.3) produces
+the smallest programs: an empty one is under 2 KB, compared to about 6 KB with
+newlib and 15 KB with clib2. With `-mcrt=library`, programs share most of
+libnix through `libnix4.library`.
 
 ## Options
 
-| option | for |
+| option | effect |
 |---|---|
-| `-Os` | the smallest code gcc can make |
-| `-s` | strips the debug symbols, which a program doesn't need to run |
+| `-Os` | optimizes for size |
+| `-s` | strips the symbol table and the debug information |
 | `-fbaserel` | a4-relative data: shorter instructions and fewer relocations, see [options.md](options.md#addressing-data) |
 | `-mpcrel` | PC-relative references: fewer relocations, see [options.md](options.md#code-model) |
 | `-msmall-code` | 16-bit branches only, see [options.md](options.md#code-model) |
 | `-flto` | link-time optimization: inlines functions across source files and drops unreachable symbols, see [below](#-flto) |
 | `-mregparm=N` | passes the first N arguments in registers: shorter calls, see [below](#-mregparmn) |
-| `-Wl,--gc-sections` | drops the unused functions and variables of libstdc++, and the program's unused inline functions, see [below](#-wl--gc-sections) |
+| `-Wl,--gc-sections` | drops unused functions and variables from libstdc++, and unused inline functions from the program, see [below](#-wl--gc-sections) |
 | `-ffunction-sections -fdata-sections -Wl,--gc-sections` | drops unreferenced functions and variables, see [below](#-ffunction-sections--fdata-sections--wl--gc-sections) |
-| `-fno-exceptions`, `-fno-rtti`, `-fno-threadsafe-statics` | C++ without exception handling, type information or locking of `static` variables, see [C++](#c) |
+| `-fno-exceptions`, `-fno-rtti`, `-fno-threadsafe-statics` | C++ without exception handling, type information or thread-safe `static` variables, see [C++](#c) |
 | `-m68020-60` | 68020 instructions, such as 32-bit multiplication and division, instead of calls; the program no longer runs on a 68000, see [options.md](options.md#cpu-and-fpu) |
 | `-m68881` | with a 68020 or later CPU, FPU instructions instead of the software floating point in libgcc and libm |
 
 `puts("hello, world")` with libnix and `-Os -s` is 5436 bytes, and 4668 with
-`-fbaserel`. `-mpcrel` and `-msmall-code` change little with a C runtime: its
-libraries are built without them. The program without startup code below is
-188 bytes, and 168 with `-mpcrel`.
+`-fbaserel`. `-mpcrel` and `-msmall-code` have little effect on a program with
+a C runtime, because its libraries are built without them. The program without
+startup code below is 188 bytes, and 168 with `-mpcrel`.
 
-`-m68020-60` and `-m68881` shrink a program that computes: one with a loop
-of 32-bit multiplications and divisions, `sqrt()`, `sin()` and `pow()` is
-5452 bytes with libnix and `-Os -s`, 5284 with `-m68020-60`, and 4524 with
-`-m68020-60 -m68881`. But libnix's FPU libm is built for speed, not size:
-`printf()` with `-lm` grows by about 7 KB with `-m68881`, see
-[C runtimes](runtimes.md#libnix).
+`-m68020-60` and `-m68881` reduce the size of programs with a lot of
+arithmetic: one with a loop of 32-bit multiplications and divisions, `sqrt()`,
+`sin()` and `pow()` is 5452 bytes with libnix and `-Os -s`, 5284 with
+`-m68020-60`, and 4524 with `-m68020-60 -m68881`. However, libnix's libm for
+the FPU is optimized for speed: `printf()` with `-lm` grows by about 7 KB with
+`-m68881`, see [C runtimes](runtimes.md#libnix).
 
-The following options are most effective on larger programs, which consist
-of many functions and source files. Each places requirements on the
-program.
+The following options are most effective on large programs, with many
+functions and source files. Each has its own requirements.
 
 ### -flto
 
@@ -54,10 +54,9 @@ single source file is unaffected.
 
 - Pass `-flto` both when compiling and when linking, with the same `-O`
   option.
-- gcc drops unreachable symbols, such as functions that are never called
-  and global variables that are never referenced. Mark with
-  `[[gnu::used]]` the symbols that are reached in a way the compiler cannot
-  see, from an `asm()` string or by scanning the program:
+- gcc drops unreferenced functions and global variables. Use `[[gnu::used]]`
+  to keep those that are only referenced by an `asm()` string, or found by
+  scanning the program:
   - the entry point of a program without startup code, such as `start()`
     below;
   - a `$VER:` string;
@@ -82,43 +81,41 @@ The functions of the C runtime require no change: its headers declare them
 
 ### -Wl,--gc-sections
 
-The linker drops unreferenced sections. On its own, this removes the unused
-functions and variables of the libraries built with a section for each of
-them, as libstdc++ is, and the program's own inline and template functions
-that nothing calls, which gcc also puts in sections of their own. The rest of
-the program's code keeps its short calls between neighboring functions. The
-program in [C++](#c) goes from 162,248 to 149,960 bytes with newlib and
-`-Os -s`, 8% smaller. A C program gains little: newlib, libnix and clib2
-have one function in most of their source files, so the linker already takes
-only those the program calls.
+The linker drops unreferenced sections. This removes unused functions and
+variables from libraries built with `-ffunction-sections -fdata-sections`,
+such as libstdc++, and unused inline functions and template instantiations,
+which gcc always places in separate sections. The other functions in a source
+file share one section, and can still call each other with short branches.
 
-Constructors and destructors stay, and so do the functions that libnix's
-`ADD2INIT()` and `ADD2EXIT()` register: the startup code finds them in lists
-that nothing else refers to.
+With newlib and `-Os -s`, the program in [C++](#c) shrinks by 8%, from 162,248
+to 149,960 bytes. C programs benefit little: most source files in newlib,
+libnix and clib2 define a single function, so the linker already takes only
+the functions that are called.
 
-A symbol that only something scanning the program finds, such as a `$VER:`
-string, stays when it shares a section with code the program uses. In a
-source file of its own, such as a `version.c`, it is dropped: name it as in
-the second point below.
+Constructors, destructors, and the functions registered with libnix's
+`ADD2INIT()` and `ADD2EXIT()` are always kept.
+
+An unreferenced symbol, such as a `$VER:` string, is kept if it is in the same
+section as referenced code. In a separate source file, such as `version.c`, it
+is dropped: to keep it, make it global and pass `-Wl,-u,_<symbol>`.
 
 ### -ffunction-sections -fdata-sections -Wl,--gc-sections
 
 This simpler technique is superseded by `-flto`. It often makes programs
-slower, because it requires long jumps even between functions that are
-defined in the same source file: the program below grows from 188 to 204
+larger and slower, because functions in the same source file can no longer
+call each other with short branches: the program below grows from 188 to 204
 bytes.
 
-The compiler places each function and variable in a section of its own, and
-the linker drops unreferenced sections. It is useful when the source files
-contain more code than the program uses, as with a library taken from
-another project.
+The compiler places each function and variable in a separate section, and the
+linker drops unreferenced sections. It is useful when the source files contain
+unused code, such as a bundled library.
 
 - All three options are required: without `-Wl,--gc-sections`, the other
   two only make the program slightly larger.
 - In a program linked with a C runtime, the linker also drops symbols that
   are found by scanning the program, even those marked `[[gnu::used]]`: a
   `$VER:` string, or the Resident structure of a library or device. Make
-  such a symbol global and name it with `-Wl,-u,_<symbol>`.
+  such a symbol global and pass `-Wl,-u,_<symbol>`.
   `[[gnu::retain]]`, which keeps such symbols on ELF targets, is not
   supported by the m68k-amigaos target: it relies on an ELF section flag
   that the Hunk object format lacks.
@@ -132,15 +129,15 @@ another project.
 | option | effect |
 |---|---|
 | `-fno-exceptions` | no exception handling: `throw` and `try` are errors, the program has no exception tables, and `new` aborts instead of throwing `std::bad_alloc` |
-| `-fno-rtti` | no type information: `typeid` and a `dynamic_cast` that needs a check at run time are errors |
-| `-fno-threadsafe-statics` | no locking when a function's `static` variables are initialized, on its first call: for single-threaded programs |
+| `-fno-rtti` | no type information: `typeid`, and `dynamic_cast` other than upcasts, are errors |
+| `-fno-threadsafe-statics` | no locking in the dynamic initialization of function-local `static` variables: for single-threaded programs |
 
-With `-fno-exceptions`, g++ also leaves out the runtime that handles
-exceptions, and links an `operator new` that aborts. libstdc++ itself is
-built with exceptions, so the runtime still comes in with library code that
-throws, such as a `std::vector` that grows. With newlib and `-Os -s`:
+With `-fno-exceptions`, g++ also omits the exception handling runtime, and
+links an `operator new` that aborts when out of memory. libstdc++ itself is
+built with exceptions, so calling functions that can throw, such as
+`std::vector::push_back()`, still links the runtime. With newlib and `-Os -s`:
 
-| program | default | `-fno-exceptions -fno-rtti` | and `-Wl,--gc-sections` |
+| program | default | `-fno-exceptions -fno-rtti` | `-fno-exceptions -fno-rtti -Wl,--gc-sections` |
 |---|---|---|---|
 | an empty `main()` | 16,164 | 5,656 | 5,656 |
 | `new` and `delete` of an `int` | 50,600 | 9,608 | 9,188 |
@@ -178,12 +175,13 @@ int main()
 }
 ```
 
-`-fno-exceptions` and `-fno-rtti` save more in a program with many classes
-and functions of its own, and that uses little of libstdc++.
+`-fno-exceptions` and `-fno-rtti` save more in a program that defines many
+polymorphic classes, and functions with local objects that have non-trivial
+destructors, and that links few functions from libstdc++.a.
 
-`-fno-threadsafe-statics` saves about 1.5 KB, the locking code in libstdc++,
-in a program with a variable like this, whose constructor runs on the first
-call:
+`-fno-threadsafe-statics` saves about 1.5 KB of locking code from libstdc++ in
+a program with function-local `static` variables that require dynamic
+initialization, such as:
 
 ```c++
 const Table &table()
@@ -193,14 +191,13 @@ const Table &table()
 }
 ```
 
-A variable with a constant initializer, such as `static int n = 1;`, needs no
-locking.
+Constant initialization, as in `static int n = 1;`, requires no locking.
 
 ## Without startup code
 
-A program that calls only AmigaOS libraries needs no C runtime at all.
-[examples/nostartup](../examples/nostartup/) prints its arguments with
-exec and dos.library alone, in 188 bytes with `-Os -s`:
+A program that calls only AmigaOS libraries needs no C runtime.
+[examples/nostartup](../examples/nostartup/) prints its arguments using only
+exec and dos.library, in 188 bytes with `-Os -s`:
 
 ```c
 __asm__("\t.text\n\tjra _start");
@@ -239,24 +236,24 @@ __asm__("\t.text\n\tjra _start");
 m68k-amigaos-gcc -Os -s -nostdlib -o hello hello.c
 ```
 
-`-nostdlib` is `-nostartfiles`, no startup code, and `-nodefaultlibs`, no
-libraries.
+`-nostdlib` combines `-nostartfiles` (no startup code) and `-nodefaultlibs` (no
+libraries).
 
-What the startup code otherwise does is up to the program:
+The program has to do what the startup code normally does:
 
 - AmigaOS starts a program at the first byte of its code, with the arguments
-  in a0, their length in d0, and the return code taken from d0. gcc may put
-  strings and other functions before `start()`, so a jump to it comes first:
-  gcc emits top-level `asm` before the functions of a file. With several
-  source files, the one with the jump goes first on the link command line.
-- No library is opened for it: exec's base is at address 4, and the program
-  opens the others. With `__NOLIBBASE__`, local variables named like the
-  bases do, see [Libraries](libraries.md#library-bases-that-arent-global-variables).
-- `-nostdlib` leaves out libgcc too: add `-lgcc` when gcc calls its
-  arithmetic helpers, such as 32-bit multiplication and division on the
+  in a0 and their length in d0, and expects the return code in d0. gcc may
+  place strings and other functions before `start()`, so the program begins
+  with a jump to it, in a top-level `asm`, which gcc emits before the functions
+  in the file. With several source files, the one with the jump must come
+  first on the linker command line.
+- The program must open the libraries it uses, except exec, whose base is at
+  address 4. With `__NOLIBBASE__`, the library bases can be local variables,
+  see [Libraries](libraries.md#library-bases-that-arent-global-variables).
+- `-nostdlib` also omits libgcc: add `-lgcc` if the program needs its
+  arithmetic functions, such as 32-bit multiplication and division on the
   68000, or 64-bit arithmetic.
-- `-fbaserel` needs the startup code, which loads a4 and puts the data in
-  its reach: without it, a program with global variables fails to link.
-  `-mpcrel` needs nothing.
-- Started from Workbench, a program gets a message it must reply to before
-  it exits. This one runs only from a shell.
+- `-fbaserel` requires the startup code, which initializes a4: without it, a
+  program with global variables fails to link. `-mpcrel` does not require it.
+- A program started from Workbench receives a message, and must reply to it
+  before exiting. This example only runs from a shell.
