@@ -139,6 +139,10 @@ variable says, it moves to a larger stack. The stack is neither checked nor
 extended while the program runs: the compiler has no `-mstackcheck` or
 `-mstackextend`.
 
+C++'s standard library has `std::wstring`, but no wide streams such as
+`std::wcout`, no `std::to_wstring()`, and none of the C library's wide
+character functions in `std::`: call `wcslen()`, not `std::wcslen()`.
+
 Threads are AmigaOS processes that share the program's console and current
 directory, and need OS 2.0. `-pthread` adds the POSIX threads library. The
 rest depends on the thread model the toolchain was built with (see
