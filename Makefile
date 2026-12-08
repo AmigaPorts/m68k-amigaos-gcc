@@ -992,7 +992,7 @@ CONFIG_GCC += --disable-libquadmath
 # iostreams would link.
 CONFIG_GCC += --disable-wchar_t
 # libstdc++: no experimental filesystem TS, and only the "C" locale.
-CONFIG_GCC += --disable-libstdcxx-filesystem-ts --enable-clocale=generic
+CONFIG_GCC += --disable-libstdcxx-filesystem-ts --enable-clocale=newlib
 CONFIG_GCC += --with-gcc-major-version-only
 
 ifneq ($(strip $(HOST)),$(TARGET))
