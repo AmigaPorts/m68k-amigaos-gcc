@@ -69,6 +69,8 @@ jobs:
         include: ${{ fromJSON(needs.command.outputs.matrix) }}
     permissions:
       contents: read
+    # by default, issue_comment runs can't save caches
+    cache-mode: write
     uses: AmigaPorts/m68k-amigaos-gcc/.github/workflows/toolchain.yml@master
     with:
       ci_label: ${{ matrix.label }}
