@@ -70,6 +70,29 @@ ifneq (,$(strip $(HOST)))
   BUILD := $(BUILD)-$(HOST)
 endif
 
+# The toolchain that runs on AmigaOS (HOST=$(TARGET)) is built with a cross
+# toolchain: BOOTSTRAP_PREFIX, by default the PREFIX of this checkout's cross
+# build.  It compiles the AmigaOS programs, and its lha unpacks the SDKs and
+# makes the .lha package.
+ifeq ($(strip $(HOST)),$(strip $(TARGET)))
+  BOOTSTRAP_PREFIX ?= $(shell cat $(CURDIR)/build-$(UNAME_S)-$(TARGET)/.prefix 2>/dev/null)
+  ifneq (,$(strip $(BOOTSTRAP_PREFIX)))
+    ifeq (,$(strip $(HOST_TOOL_PREFIX)))
+      HOST_TOOL_PREFIX := $(BOOTSTRAP_PREFIX)/bin/$(TARGET)-
+    endif
+    ifneq (,$(filter default undefined,$(origin CC)))
+      CC := $(BOOTSTRAP_PREFIX)/bin/$(TARGET)-gcc
+    endif
+    ifneq (,$(filter default undefined,$(origin CXX)))
+      CXX := $(BOOTSTRAP_PREFIX)/bin/$(TARGET)-g++
+    endif
+    # the configure scripts take them from the environment
+    export CC CXX
+    LHA_FOR_BUILD ?= $(BOOTSTRAP_PREFIX)/bin/lha
+    PACKAGE_LHA ?= $(BOOTSTRAP_PREFIX)/bin/lha
+  endif
+endif
+
 # Goals that touch nothing under PREFIX, so they run without one
 NO_PREFIX_GOALS := clean% help info print-% update% branch release-tag release-reviewers v
 GOALS := $(or $(MAKECMDGOALS),$(.DEFAULT_GOAL))
@@ -94,6 +117,8 @@ endif
 # the module makefiles (libnix's Makefile.m68k-amigaos, ...) have defaults of their
 # own: they see ours the way a PREFIX=... on the command line reached them
 export PREFIX
+# for m68k-amigaos-native, whose build must not find this prefix's as and ld
+START_PATH := $(PATH)
 ifeq (,$(strip $(HOST)))
 export PATH := $(PREFIX)/bin:$(PATH)
 endif
@@ -504,6 +529,8 @@ help:
 	echo "make all                 build and install all"
 	echo "make all-dist            all, plus what the release packages add: sdks, vbcc, vlink, zlib, libpng, flexcat"
 	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library)"
+	echo "make m68k-amigaos-native build all and the sdks to run on AmigaOS, with this toolchain, into NATIVE_PREFIX"
+	echo "make m68k-amigaos-native-lha  package them as an .lha archive"
 	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libnix, ixemul, libgcc, clib2, libdebug, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
 	echo "make clean               remove the build folder"
 	echo "make clean-<target>      remove the target's build folder"
@@ -523,6 +550,7 @@ help:
 	echo ""
 	echo "Parameters:"
 	echo "PREFIX=<path>            install directory; required once, the build tree remembers it"
+	echo "NATIVE_PREFIX=<path>     install directory of m68k-amigaos-native (default: output/amigaos/<PREFIX's name>)"
 	echo "THREADS=no|amigaos       gcc's thread model and newlib's locks (default: amigaos)"
 	echo "ADDLANG=lang,lang...     configure additional language frontends"
 	echo "board=volamos/<flags>    the board of the gcc testsuites, e.g. board=volamos/-mcrt=newlib"
@@ -546,6 +574,20 @@ all: gcc binutils $(ALL_GDB) gprof fd2pragma ira sfdc vasm libnix ixemul libgcc 
 # Everything the release packages have; flexcat only for the native hosts.
 .PHONY: all-dist
 all-dist: all all-sdk vbcc vlink zlib libpng $(if $(strip $(HOST)),,flexcat)
+
+# The toolchain that runs on AmigaOS, built with this one in a build
+# directory of its own, and installed in NATIVE_PREFIX: by default the one
+# that build directory remembers, as PREFIX.  CI builds its release this way.
+NATIVE_PREFIX ?= $(or $(shell cat $(BUILD)-$(TARGET)/.prefix 2>/dev/null),$(CURDIR)/output/amigaos/$(notdir $(PREFIX)))
+NATIVE_MAKE = env PATH='$(START_PATH)' $(MAKE) HOST=$(TARGET) PREFIX=$(NATIVE_PREFIX) BOOTSTRAP_PREFIX=$(PREFIX)
+
+# + shares the jobserver, as $(MAKE) in the recipe itself would
+.PHONY: m68k-amigaos-native m68k-amigaos-native-lha
+m68k-amigaos-native:
+	+$(NATIVE_MAKE) all all-sdk
+
+m68k-amigaos-native-lha:
+	+$(NATIVE_MAKE) package-lha
 
 # Record what was built in .manifest, in the format of .repos with the
 # commit of each checkout; see scripts/manifest.  Installed to $(PREFIX), so
@@ -897,7 +939,9 @@ $(BUILD)/binutils/_done: $(BUILD)/binutils/Makefile $(shell find 2>/dev/null $(P
 	done
 	@echo "done" >$@
 
-$(BUILD)/binutils/Makefile: $(PROJECTS)/binutils/configure $(BINUTILS_PREREQUISITE_SOURCES) | $(PREFIX_STAMP)
+# A hosted build finds the bootstrap's ar and ranlib by their prefixed names,
+# in the wrapper directory on PATH.
+$(BUILD)/binutils/Makefile: $(PROJECTS)/binutils/configure $(BINUTILS_PREREQUISITE_SOURCES) | $(PREFIX_STAMP) $(TARGET_PREFIXED_EXEC_WRAPPERS)
 	@mkdir -p $(BUILD)/binutils
 	$(L0)"configure binutils"$(L1) cd $(BUILD)/binutils && $(E) $(PROJECTS)/binutils/configure $(CONFIG_BINUTILS) $(L2)
 

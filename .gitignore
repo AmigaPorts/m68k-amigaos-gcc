@@ -1,6 +1,7 @@
 /build*
 projects
 /download/
+/output/
 *.log
 *.summary.txt
 .lock
