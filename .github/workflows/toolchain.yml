@@ -482,6 +482,8 @@ jobs:
             build-*/gcc/gcc/testsuite/gcc/gcc-m68k.log
             build-*/gcc/gcc/testsuite/g++/g++.sum
             build-*/gcc/gcc/testsuite/g++/g++.log
+            build-*/gcc/*/libstdc++-v3/testsuite/libstdc++.sum
+            build-*/gcc/*/libstdc++-v3/testsuite/libstdc++.log
             build-*/newlib/newlib/testsuite/*/newlib.sum
             build-*/newlib/newlib/testsuite/*/newlib.log
           if-no-files-found: ignore

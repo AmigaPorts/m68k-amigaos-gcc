@@ -45,6 +45,7 @@ on every build.
 | `check-gcc-c` | yes | | gcc's `execute.exp` under the simulator |
 | `check-gcc-c++` | yes | | the whole g++ testsuite (slow) |
 | `check-gcc-rust` | | | the gccrs testsuite, for a toolchain built with `ADDLANG=rust`. It only reports, as its standing failures are test bugs on this target |
+| `check-libstdc++` | | | libstdc++'s testsuite (slow). It has known failures ([#495](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/495)) |
 | `check-newlib` | yes | | newlib's own testsuite, on both newlib boards |
 | `check-libc-test` | yes | | musl's testsuite, [libc-test](https://wiki.musl-libc.org/libc-test.html), see below. It has known failures ([#239](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/239)) |
 | `check-libnix` | yes | yes | libnix's target tests |
@@ -71,8 +72,8 @@ make check SIM=~/src/volamos/target/release/volamos
 
 A board is a `baseboards/*.exp` file: the compiler flags the tests are built
 with and the simulator that runs them. `board=` picks one for `check-gcc-amigaos`,
-`check-gcc-m68k`, `check-gcc-c` and `check-gcc-c++`, and defaults to `volamos`, which runs
-the tests on a 68000 under volamos.
+`check-gcc-m68k`, `check-gcc-c`, `check-gcc-c++` and `check-libstdc++`, and
+defaults to `volamos`, which runs the tests on a 68000 under volamos.
 
 Options after `volamos` and a slash are added to every compile and link, so
 any combination of runtime, CPU, FPU and code model works without a board
