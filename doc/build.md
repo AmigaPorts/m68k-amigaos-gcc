@@ -115,6 +115,20 @@ These parts are built only when named on the command line, after `all`:
 `make all-dist` builds what the release packages have: `all` and all of
 these but `libfreetype2`.
 
+## The toolchain that runs on AmigaOS
+
+After `make all`, the same checkout builds the toolchain that runs on
+AmigaOS, with the one it just installed:
+
+| target | builds |
+|---|---|
+| `m68k-amigaos-native` | `all` and `all-sdk` for AmigaOS, installed in `NATIVE_PREFIX` |
+| `m68k-amigaos-native-lha` | an `.lha` archive of `NATIVE_PREFIX`, to unpack on AmigaOS |
+
+`NATIVE_PREFIX` is `output/amigaos/<name of PREFIX>` in the checkout,
+unless set; like `PREFIX`, the build remembers it. The build has a
+directory of its own, so it doesn't disturb the cross toolchain's.
+
 ## Thread model
 
 `THREADS=` picks the thread model gcc is built with, which C++'s

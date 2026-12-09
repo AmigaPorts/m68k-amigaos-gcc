@@ -503,8 +503,6 @@ jobs:
       run:
         shell: bash
     env:
-      PREFIX: ${{ github.workspace }}/output/amigaos/m68k-amigaos-gcc-${{ inputs.gcc_version || '16.2' }}
-      HOST: m68k-amigaos
       GCC_VER: ${{ inputs.gcc_version || '16.2' }}
 
     steps:
@@ -514,7 +512,6 @@ jobs:
           ref: ${{ needs.refs.outputs.checkout_ref }}
           # the Makefile stamps the tools with git describe --tags
           fetch-depth: 0
-
 
       - name: Install build dependencies
         run: |
@@ -537,18 +534,10 @@ jobs:
         run: |
           tar -xJf m68k-amigaos-gcc-*.tar.xz -C "$HOME"
           boot="$HOME/m68k-amigaos-gcc-$GCC_VER"
-          test "$("$boot/bin/m68k-amigaos-gcc" -dumpmachine)" = "$HOST"
+          test "$("$boot/bin/m68k-amigaos-gcc" -dumpmachine)" = m68k-amigaos
           test -x "$boot/bin/lha"
-          # that prefix also carries unprefixed as/ld/ar, so name the host
-          # tools by prefix rather than putting its bin/ on PATH, which would
-          # shadow the runner's native binutils
-          echo "HOST_TOOL_PREFIX=$boot/bin/m68k-amigaos-" >> "$GITHUB_ENV"
-          echo "CC=$boot/bin/m68k-amigaos-gcc" >> "$GITHUB_ENV"
-          echo "CXX=$boot/bin/m68k-amigaos-g++" >> "$GITHUB_ENV"
-          # unpacking the NDK and vbcc archives, and writing the .lha
-          # package, both need a build-machine lha: this prefix has one
-          echo "LHA_FOR_BUILD=$boot/bin/lha" >> "$GITHUB_ENV"
-          echo "PACKAGE_LHA=$boot/bin/lha" >> "$GITHUB_ENV"
+          # the PREFIX of the make calls below, as after a local build
+          echo "PREFIX=$boot" >> "$GITHUB_ENV"
 
       - name: Download the module refs
         uses: actions/download-artifact@v8
@@ -561,12 +550,10 @@ jobs:
         run: |
           [ -z "$REPOS" ] || .github/scripts/override-repos.sh
           make update
-          make gcc-prerequisites
-          make -j "$(nproc)" all
-          make -j 4 all-sdk
+          make -j "$(nproc)" m68k-amigaos-native
 
       - name: Package AmigaOS hosted toolchain
-        run: make package-lha
+        run: make m68k-amigaos-native-lha
 
       - name: Upload AmigaOS package
         uses: actions/upload-artifact@v7
