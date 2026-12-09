@@ -1977,6 +1977,7 @@ TESTSUITE = $(BUILD)/gcc/gcc/testsuite/gcc
 # The C++ testsuite writes into a separate g++ directory.
 CXXTESTSUITE = $(BUILD)/gcc/gcc/testsuite/g++
 RUSTTESTSUITE = $(BUILD)/gcc/gcc/testsuite/rust
+LIBSTDCXXTESTSUITE = $(BUILD)/gcc/$(TARGET)/libstdc++-v3/testsuite
 
 # A check-* target builds what it tests (min, or just binutils or gcc) when
 # its stamps are missing, so it also works in a fresh tree, as a /ci make
@@ -2194,6 +2195,19 @@ check-gcc-c++: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
 	echo "results: $(CXXTESTSUITE)/g++.{sum,log}"
 	grep -q '^# of expected passes' $(CXXTESTSUITE)/g++.sum
 	! grep -qE '^(FAIL|ERROR|XPASS)' $(CXXTESTSUITE)/g++.sum
+
+# libstdc++'s testsuite. Override check-libstdc++-exp to run other tests, as runtest arguments:
+# check-libstdc++ check-libstdc++-exp="'conformance.exp=22_locale/*'"
+check-libstdc++-exp ?= conformance.exp
+.PHONY: check-libstdc++
+check-libstdc++: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
+	ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
+	rm -rf $(LIBSTDCXXTESTSUITE)/libstdc++.sum $(LIBSTDCXXTESTSUITE)/normal*
+	$(L0)"$@"$(L1)$(MAKE) -C $(LIBSTDCXXTESTSUITE) check-DEJAGNU "RUNTESTFLAGS=--target_board=$(board) $(check-libstdc++-exp)$(RUNTEST_SIM)" || true$(L2)
+	{ echo '----- libstdc++ $(board) -----'; grep '^# of' $(LIBSTDCXXTESTSUITE)/libstdc++.sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(LIBSTDCXXTESTSUITE)/libstdc++.sum || true; } | tee $@.summary.txt
+	echo "results: $(LIBSTDCXXTESTSUITE)/libstdc++.{sum,log}"
+	grep -q '^# of expected passes' $(LIBSTDCXXTESTSUITE)/libstdc++.sum
+	! grep -qE '^(FAIL|ERROR|XPASS)' $(LIBSTDCXXTESTSUITE)/libstdc++.sum
 
 # The old names of check-gcc-c, check-gcc-c++ and check-gcc-rust, and of
 # check-gcc-c-exp above.
