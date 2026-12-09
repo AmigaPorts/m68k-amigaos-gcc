@@ -1797,12 +1797,16 @@ $(BUILD)/newlib/newlib/libc.a: $(BUILD)/newlib/newlib/Makefile $(BUILD)/newlib/_
 # libc/include (on Linux a host /lib/cpp masked the failure; macOS has none).
 # libc/include's newlib.h and _newlib_version.h are placeholders for the ones
 # newlib's install generates: they only go where there are none yet.
+# newlib builds against copies of the amigaos headers in each multilib's targ-include, made once,
+# so they get the changed ones too; with their sources' times, only the objects that include them
+# are rebuilt.
 NEWLIB_HEADERS = $(shell find 2>/dev/null $(PROJECTS)/newlib-cygwin/newlib/libc/include $(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include -type f)
 $(BUILD)/newlib/_headers: $(NEWLIB_HEADERS) $(BUILD)/gcc/_done | $(PREFIX_STAMP)
 	mkdir -p $(BUILD)/newlib
 	rsync -a --no-group --exclude=/newlib.h --exclude=/_newlib_version.h $(PROJECTS)/newlib-cygwin/newlib/libc/include/ $(PREFIX)/$(TARGET)/sys-include
 	rsync -a --no-group --ignore-existing $(PROJECTS)/newlib-cygwin/newlib/libc/include/newlib.h $(PROJECTS)/newlib-cygwin/newlib/libc/include/_newlib_version.h $(PREFIX)/$(TARGET)/sys-include/
 	rsync -a --no-group $(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/ $(PREFIX)/$(TARGET)/sys-include
+	find $(BUILD)/newlib -name targ-include -type d -prune -exec rsync -a --no-group $(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/ {} \;
 	touch $@
 
 # --disable-newlib-reent-check-verify: with reent-small, newlib otherwise
