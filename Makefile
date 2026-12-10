@@ -2506,7 +2506,7 @@ $(PROJECTS)/$(zlib_DIR)/configure: $(DOWNLOAD)/$(zlib_DIR).tar.gz $(wildcard pat
 		scripts/sdk-patch
 	tar -C $(PROJECTS) -xf $(DOWNLOAD)/$(zlib_DIR).tar.gz
 	scripts/sdk-patch $(PROJECTS)/$(zlib_DIR) $(wildcard patches/zlib/*.diff)
-	@touch $@
+	touch $@
 
 # =================================================
 # libpng
@@ -2548,7 +2548,7 @@ $(PROJECTS)/$(libpng_DIR)/configure: $(DOWNLOAD)/$(libpng_DIR).tar.xz $(wildcard
 		scripts/sdk-patch $(BUILD)/$(zlib_DIR)/_done $(BUILD)/libnix/_done
 	tar -C $(PROJECTS) -xf $(DOWNLOAD)/$(libpng_DIR).tar.xz
 	scripts/sdk-patch $(PROJECTS)/$(libpng_DIR) $(wildcard patches/libpng/*.diff)
-	@touch $@
+	touch $@
 
 # =================================================
 # libfreetype
@@ -2578,6 +2578,8 @@ $(BUILD)/$(freetype_DIR)/Makefile: $(PROJECTS)/$(freetype_DIR)/configure
 	$(call MULTICONFIGURE,$(freetype_DIR),libfreetype.a,--host=$(TARGET),--disable-shared)
 	@touch $@
 
-$(PROJECTS)/$(freetype_DIR)/configure: $(DOWNLOAD)/$(freetype_DIR).tar.xz $(BUILD)/libnix/_done
+$(PROJECTS)/$(freetype_DIR)/configure: $(DOWNLOAD)/$(freetype_DIR).tar.xz $(wildcard patches/freetype/*.diff) \
+		scripts/sdk-patch $(BUILD)/libnix/_done
 	tar -C $(PROJECTS) -xf $(DOWNLOAD)/$(freetype_DIR).tar.xz
-	@touch $@
+	scripts/sdk-patch $(PROJECTS)/$(freetype_DIR) $(wildcard patches/freetype/*.diff)
+	touch $@

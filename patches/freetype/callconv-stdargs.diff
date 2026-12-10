@@ -1,0 +1,428 @@
+FreeType's functions and callbacks are __stdargs
+
+libfreetype.a takes its arguments on the stack, as the C runtimes'
+functions do, and calls the program's callbacks the same way, also when the
+program is built with -mregparm. FT_CALLCONV is on FT_EXPORT and on every
+callback type of the public headers, so a -mregparm program gets
+-Wcallconv-mismatch for a callback without __stdargs. It can be defined to
+nothing to build FreeType and the programs otherwise.
+
+--- a/include/freetype/config/ftheader.h
++++ b/include/freetype/config/ftheader.h
+@@ -59,6 +59,22 @@
+ #endif
+ 
+ 
++  /*
++   * The calling convention of FreeType's functions and of the callbacks it
++   * calls.  On AmigaOS, they take their arguments on the stack, as the C
++   * library's do, also when a program passes them in registers
++   * (-mregparm).  To build FreeType and the programs with register
++   * arguments instead, define `FT_CALLCONV` to nothing for both.
++   */
++#ifndef FT_CALLCONV
++#  if defined( __amigaos__ ) && defined( __GNUC__ )
++#    define FT_CALLCONV  __stdargs
++#  else
++#    define FT_CALLCONV  /* nothing */
++#  endif
++#endif
++
++
+   /**************************************************************************
+    *
+    * Aliases for the FreeType 2 public and configuration files.
+--- a/include/freetype/config/public-macros.h
++++ b/include/freetype/config/public-macros.h
+@@ -101,7 +101,7 @@
+    * functions are exported with C linkage, even when the header is included
+    * by a C++ source file.
+    */
+-#define FT_EXPORT( x )  FT_PUBLIC_FUNCTION_ATTRIBUTE extern x
++#define FT_EXPORT( x )  FT_PUBLIC_FUNCTION_ATTRIBUTE extern x FT_CALLCONV
+ 
+ 
+   /*
+--- a/include/freetype/ftcache.h
++++ b/include/freetype/ftcache.h
+@@ -206,7 +206,7 @@
+    *   face object, like creating a new @FT_Size for it, or setting a
+    *   transformation through @FT_Set_Transform!
+    */
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FTC_Face_Requester)( FTC_FaceID  face_id,
+                          FT_Library  library,
+                          FT_Pointer  req_data,
+--- a/include/freetype/ftimage.h
++++ b/include/freetype/ftimage.h
+@@ -504,7 +504,7 @@
+    * @return:
+    *   Error code.  0~means success.
+    */
+-  typedef int
++  typedef int FT_CALLCONV
+   (*FT_Outline_MoveToFunc)( const FT_Vector*  to,
+                             void*             user );
+ 
+@@ -533,7 +533,7 @@
+    * @return:
+    *   Error code.  0~means success.
+    */
+-  typedef int
++  typedef int FT_CALLCONV
+   (*FT_Outline_LineToFunc)( const FT_Vector*  to,
+                             void*             user );
+ 
+@@ -567,7 +567,7 @@
+    * @return:
+    *   Error code.  0~means success.
+    */
+-  typedef int
++  typedef int FT_CALLCONV
+   (*FT_Outline_ConicToFunc)( const FT_Vector*  control,
+                              const FT_Vector*  to,
+                              void*             user );
+@@ -603,7 +603,7 @@
+    * @return:
+    *   Error code.  0~means success.
+    */
+-  typedef int
++  typedef int FT_CALLCONV
+   (*FT_Outline_CubicToFunc)( const FT_Vector*  control1,
+                              const FT_Vector*  control2,
+                              const FT_Vector*  to,
+@@ -898,7 +898,7 @@
+    *   background bitmap using alpha compositing.  It can also be used for
+    *   oversampling and averaging.
+    */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_SpanFunc)( int             y,
+                   int             count,
+                   const FT_Span*  spans,
+@@ -915,7 +915,7 @@
+    * @description:
+    *   Deprecated, unimplemented.
+    */
+-  typedef int
++  typedef int FT_CALLCONV
+   (*FT_Raster_BitTest_Func)( int    y,
+                              int    x,
+                              void*  user );
+@@ -929,7 +929,7 @@
+    * @description:
+    *   Deprecated, unimplemented.
+    */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Raster_BitSet_Func)( int    y,
+                             int    x,
+                             void*  user );
+@@ -1100,7 +1100,7 @@
+    *   memory allocator.  However, this field can be completely ignored by a
+    *   given raster implementation.
+    */
+-  typedef int
++  typedef int FT_CALLCONV
+   (*FT_Raster_NewFunc)( void*       memory,
+                         FT_Raster*  raster );
+ 
+@@ -1119,7 +1119,7 @@
+    *   raster ::
+    *     A handle to the raster object.
+    */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Raster_DoneFunc)( FT_Raster  raster );
+ 
+ #define FT_Raster_Done_Func  FT_Raster_DoneFunc
+@@ -1153,7 +1153,7 @@
+    *   (a handle to the memory allocator is passed to the rasterizer
+    *   constructor).
+    */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Raster_ResetFunc)( FT_Raster       raster,
+                           unsigned char*  pool_base,
+                           unsigned long   pool_size );
+@@ -1181,7 +1181,7 @@
+    *   args ::
+    *     A pointer to the new mode/property to use.
+    */
+-  typedef int
++  typedef int FT_CALLCONV
+   (*FT_Raster_SetModeFunc)( FT_Raster      raster,
+                             unsigned long  mode,
+                             void*          args );
+@@ -1219,7 +1219,7 @@
+    *   `FT_Err_Unimplemented_Feature` error code if the raster used does not
+    *   support direct composition.
+    */
+-  typedef int
++  typedef int FT_CALLCONV
+   (*FT_Raster_RenderFunc)( FT_Raster                raster,
+                            const FT_Raster_Params*  params );
+ 
+--- a/include/freetype/ftincrem.h
++++ b/include/freetype/ftincrem.h
+@@ -176,7 +176,7 @@
+    *   compound glyphs.
+    *
+    */
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FT_Incremental_GetGlyphDataFunc)( FT_Incremental  incremental,
+                                       FT_UInt         glyph_index,
+                                       FT_Data*        adata );
+@@ -201,7 +201,7 @@
+    *     as a read-only byte block).
+    *
+    */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Incremental_FreeGlyphDataFunc)( FT_Incremental  incremental,
+                                        FT_Data*        data );
+ 
+@@ -243,7 +243,7 @@
+    *     The glyph metrics in font units.
+    *
+    */
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FT_Incremental_GetGlyphMetricsFunc)
+                       ( FT_Incremental              incremental,
+                         FT_UInt                     glyph_index,
+--- a/include/freetype/ftlist.h
++++ b/include/freetype/ftlist.h
+@@ -192,7 +192,7 @@
+    *     A typeless pointer passed to @FT_List_Iterate.  Can be used to point
+    *     to the iteration's state.
+    */
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FT_List_Iterator)( FT_ListNode  node,
+                        void*        user );
+ 
+@@ -246,7 +246,7 @@
+    *     A typeless pointer passed to @FT_List_Iterate.  It can be used to
+    *     point to the iteration's state.
+    */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_List_Destructor)( FT_Memory  memory,
+                          void*      data,
+                          void*      user );
+--- a/include/freetype/ftlogging.h
++++ b/include/freetype/ftlogging.h
+@@ -123,7 +123,7 @@
+    *   2.11
+    *
+    */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Custom_Log_Handler)( const char*  ft_component,
+                             const char*  fmt,
+                             va_list      args );
+--- a/include/freetype/ftmodapi.h
++++ b/include/freetype/ftmodapi.h
+@@ -151,7 +151,7 @@
+    *   module ::
+    *     The module to initialize.
+    */
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FT_Module_Constructor)( FT_Module  module );
+ 
+ 
+@@ -167,7 +167,7 @@
+    *   module ::
+    *     The module to finalize.
+    */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Module_Destructor)( FT_Module  module );
+ 
+ 
+@@ -186,7 +186,7 @@
+    *   name ::
+    *     The name of the interface in the module.
+    */
+-  typedef FT_Module_Interface
++  typedef FT_Module_Interface FT_CALLCONV
+   (*FT_Module_Requester)( FT_Module    module,
+                           const char*  name );
+ 
+@@ -645,7 +645,7 @@
+    *     it is bytecode interpreter's execution context, `TT_ExecContext`,
+    *     which is declared in FreeType's internal header file `tttypes.h`.
+    */
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FT_DebugHook_Func)( void*  arg );
+ 
+ 
+--- a/include/freetype/ftrender.h
++++ b/include/freetype/ftrender.h
+@@ -36,28 +36,28 @@
+ 
+ 
+   /* create a new glyph object */
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FT_Glyph_InitFunc)( FT_Glyph      glyph,
+                         FT_GlyphSlot  slot );
+ 
+   /* destroys a given glyph object */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Glyph_DoneFunc)( FT_Glyph  glyph );
+ 
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Glyph_TransformFunc)( FT_Glyph          glyph,
+                              const FT_Matrix*  matrix,
+                              const FT_Vector*  delta );
+ 
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Glyph_GetBBoxFunc)( FT_Glyph  glyph,
+                            FT_BBox*  abbox );
+ 
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FT_Glyph_CopyFunc)( FT_Glyph   source,
+                         FT_Glyph   target );
+ 
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FT_Glyph_PrepareFunc)( FT_Glyph      glyph,
+                            FT_GlyphSlot  slot );
+ 
+@@ -84,26 +84,26 @@
+   };
+ 
+ 
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FT_Renderer_RenderFunc)( FT_Renderer       renderer,
+                              FT_GlyphSlot      slot,
+                              FT_Render_Mode    mode,
+                              const FT_Vector*  origin );
+ 
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FT_Renderer_TransformFunc)( FT_Renderer       renderer,
+                                 FT_GlyphSlot      slot,
+                                 const FT_Matrix*  matrix,
+                                 const FT_Vector*  delta );
+ 
+ 
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Renderer_GetCBoxFunc)( FT_Renderer   renderer,
+                               FT_GlyphSlot  slot,
+                               FT_BBox*      cbox );
+ 
+ 
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*FT_Renderer_SetModeFunc)( FT_Renderer  renderer,
+                               FT_ULong     mode_tag,
+                               FT_Pointer   mode_ptr );
+--- a/include/freetype/ftsystem.h
++++ b/include/freetype/ftsystem.h
+@@ -83,7 +83,7 @@
+    *   Address of new memory block.  0~in case of failure.
+    *
+    */
+-  typedef void*
++  typedef void* FT_CALLCONV
+   (*FT_Alloc_Func)( FT_Memory  memory,
+                     long       size );
+ 
+@@ -104,7 +104,7 @@
+    *     The address of the target memory block.
+    *
+    */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Free_Func)( FT_Memory  memory,
+                    void*      block );
+ 
+@@ -137,7 +137,7 @@
+    *   In case of error, the old block must still be available.
+    *
+    */
+-  typedef void*
++  typedef void* FT_CALLCONV
+   (*FT_Realloc_Func)( FT_Memory  memory,
+                       long       cur_size,
+                       long       new_size,
+@@ -245,7 +245,7 @@
+    *   a `count` of~0.  A non-zero return value then indicates an error.
+    *
+    */
+-  typedef unsigned long
++  typedef unsigned long FT_CALLCONV
+   (*FT_Stream_IoFunc)( FT_Stream       stream,
+                        unsigned long   offset,
+                        unsigned char*  buffer,
+@@ -265,7 +265,7 @@
+    *    A handle to the target stream.
+    *
+    */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*FT_Stream_CloseFunc)( FT_Stream  stream );
+ 
+ 
+--- a/include/freetype/fttypes.h
++++ b/include/freetype/fttypes.h
+@@ -432,7 +432,7 @@
+    *   The address of the FreeType object that is under finalization.  Its
+    *   client data is accessed through its `generic` field.
+    */
+-  typedef void  (*FT_Generic_Finalizer)( void*  object );
++  typedef void FT_CALLCONV  (*FT_Generic_Finalizer)( void*  object );
+ 
+ 
+   /**************************************************************************
+--- a/include/freetype/otsvg.h
++++ b/include/freetype/otsvg.h
+@@ -78,7 +78,7 @@
+    * @since:
+    *   2.12
+    */
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*SVG_Lib_Init_Func)( FT_Pointer  *data_pointer );
+ 
+ 
+@@ -107,7 +107,7 @@
+    * @since:
+    *   2.12
+    */
+-  typedef void
++  typedef void FT_CALLCONV
+   (*SVG_Lib_Free_Func)( FT_Pointer  *data_pointer );
+ 
+ 
+@@ -144,7 +144,7 @@
+    * @since:
+    *   2.12
+    */
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*SVG_Lib_Render_Func)( FT_GlyphSlot  slot,
+                           FT_Pointer   *data_pointer );
+ 
+@@ -200,7 +200,7 @@
+    * @since:
+    *   2.12
+    */
+-  typedef FT_Error
++  typedef FT_Error FT_CALLCONV
+   (*SVG_Lib_Preset_Slot_Func)( FT_GlyphSlot  slot,
+                                FT_Bool       cache,
+                                FT_Pointer   *state );
