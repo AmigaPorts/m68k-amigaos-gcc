@@ -1,0 +1,32 @@
+zlib.h: the callbacks are ZEXPORT too
+
+libz.a calls zalloc, zfree and inflateBack()'s in and out functions with
+their arguments on the stack. With ZEXPORT on their types, a program built
+with -mregparm gets -Wcallconv-mismatch for a callback without __stdargs.
+
+--- a/zlib.h
++++ b/zlib.h
+@@ -82,8 +82,8 @@
+   even in the case of corrupted input.
+ */
+ 
+-typedef voidpf (*alloc_func)(voidpf opaque, uInt items, uInt size);
+-typedef void   (*free_func)(voidpf opaque, voidpf address);
++typedef voidpf (ZEXPORT *alloc_func)(voidpf opaque, uInt items, uInt size);
++typedef void   (ZEXPORT *free_func)(voidpf opaque, voidpf address);
+ 
+ struct internal_state;
+ 
+@@ -1135,9 +1135,9 @@
+    the version of the header file.
+ */
+ 
+-typedef unsigned (*in_func)(void FAR *,
+-                            z_const unsigned char FAR * FAR *);
+-typedef int (*out_func)(void FAR *, unsigned char FAR *, unsigned);
++typedef unsigned (ZEXPORT *in_func)(void FAR *,
++                                    z_const unsigned char FAR * FAR *);
++typedef int (ZEXPORT *out_func)(void FAR *, unsigned char FAR *, unsigned);
+ 
+ ZEXTERN int ZEXPORT inflateBack(z_streamp strm,
+                                 in_func in, void FAR *in_desc,
