@@ -10,7 +10,7 @@ size of the rest.
 
 [C runtimes](runtimes.md#size) lists the size of the same programs with each
 runtime. libnix (`-mcrt=nix20`, or `-mcrt=nix13` for Kickstart 1.3) produces
-the smallest programs: an empty one is under 2 KB, compared to about 6 KB with
+the smallest programs: an empty one is under 2 KB, compared to about 5 KB with
 newlib and 15 KB with clib2. With `-mcrt=library`, programs share most of
 libnix through `libnix4.library`.
 
@@ -31,7 +31,7 @@ libnix through `libnix4.library`.
 | `-m68020-60` | 68020 instructions, such as 32-bit multiplication and division, instead of calls; the program no longer runs on a 68000, see [options.md](options.md#cpu-and-fpu) |
 | `-m68881` | with a 68020 or later CPU, FPU instructions instead of the software floating point in libgcc and libm |
 
-`puts("hello, world")` with libnix and `-Os -s` is 5436 bytes, and 4668 with
+`puts("hello, world")` with libnix and `-Os -s` is 5464 bytes, and 4660 with
 `-fbaserel`. `-mpcrel` and `-msmall-code` have little effect on a program with
 a C runtime, because its libraries are built without them. The program without
 startup code below is 188 bytes, and 168 with `-mpcrel`.
@@ -87,8 +87,8 @@ such as libstdc++, and unused inline functions and template instantiations,
 which gcc always places in separate sections. The other functions in a source
 file share one section, and can still call each other with short branches.
 
-With newlib and `-Os -s`, the program in [C++](#c) shrinks by 8%, from 162,248
-to 149,960 bytes. C programs benefit little: most source files in newlib,
+With newlib and `-Os -s`, the program in [C++](#c) shrinks by 6%, from 128,652
+to 120,764 bytes. C programs benefit little: most source files in newlib,
 libnix and clib2 define a single function, so the linker already takes only
 the functions that are called.
 
@@ -139,9 +139,9 @@ built with exceptions, so calling functions that can throw, such as
 
 | program | default | `-fno-exceptions -fno-rtti` | `-fno-exceptions -fno-rtti -Wl,--gc-sections` |
 |---|---|---|---|
-| an empty `main()` | 16,164 | 5,656 | 5,656 |
-| `new` and `delete` of an `int` | 50,600 | 9,608 | 9,188 |
-| the program below | 162,248 | 161,576 | 149,288 |
+| an empty `main()` | 17,328 | 4,808 | 4,808 |
+| `new` and `delete` of an `int` | 102,816 | 12,024 | 11,568 |
+| the program below | 128,652 | 128,020 | 120,132 |
 
 ```c++
 #include <cstdio>
