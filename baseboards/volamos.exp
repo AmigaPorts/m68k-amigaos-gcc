@@ -40,6 +40,11 @@ process_multilib_options ""
 set variant_flags [board_info $board multilib_flags]
 if {[regexp -- {-m(?:cpu=)?(680[2346]0)} $variant_flags -> cpu]} {
     regsub -- {--cpu \S+} $volamos_options "--cpu $cpu" volamos_options
+    # A 32-bit CPU addresses more than a 68000's 16 MB.  Only check-libstdc++
+    # needs it: its thread tests start up to ten threads with 1 MB of stack
+    # each, and allocate-max-chunks.cc allocates as much as it can.  The other
+    # testsuites pass with the 11 MB above.
+    regsub -- {--ram \S+} $volamos_options "--ram 32M" volamos_options
 }
 set variant_fpu [regexp -- {-m68881|-mhard-float} $variant_flags]
 if {$variant_fpu} {

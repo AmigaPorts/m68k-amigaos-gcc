@@ -1984,7 +1984,10 @@ TESTSUITE = $(BUILD)/gcc/gcc/testsuite/gcc
 # The C++ testsuite writes into a separate g++ directory.
 CXXTESTSUITE = $(BUILD)/gcc/gcc/testsuite/g++
 RUSTTESTSUITE = $(BUILD)/gcc/gcc/testsuite/rust
-LIBSTDCXXTESTSUITE = $(BUILD)/gcc/$(TARGET)/libstdc++-v3/testsuite
+# libstdc++'s tests link with the libstdc++ of the directory they run in: the multilib that the
+# board's options select, as libm020/libm881 for board=volamos/-mcrt=newlib/-m68020-60/-m68881.
+board-flags = $(wordlist 2,$(words $(subst /, ,$(board))),$(subst /, ,$(board)))
+LIBSTDCXXTESTSUITE = $(BUILD)/gcc/$(TARGET)/$(shell $(PREFIX)/bin/$(TARGET)-gcc $(board-flags) -print-multi-directory)/libstdc++-v3/testsuite
 
 # A check-* target builds what it tests (min, or just binutils or gcc) when
 # its stamps are missing, so it also works in a fresh tree, as a /ci make
@@ -2202,6 +2205,10 @@ check-gcc-c++: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
 	echo "results: $(CXXTESTSUITE)/g++.{sum,log}"
 	grep -q '^# of expected passes' $(CXXTESTSUITE)/g++.sum
 	! grep -qE '^(FAIL|ERROR|XPASS)' $(CXXTESTSUITE)/g++.sum
+
+# libstdc++'s testsuite runs on a 68020 with an FPU, unless board= names another: its thread
+# tests need more memory than a 68000 addresses.
+check-libstdc++: board = volamos/-mcrt=newlib/-m68020-60/-m68881
 
 # libstdc++'s testsuite. Override check-libstdc++-exp to run other tests, as runtest arguments:
 # check-libstdc++ check-libstdc++-exp="'conformance.exp=22_locale/*'"
