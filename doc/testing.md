@@ -73,7 +73,10 @@ make check SIM=~/src/volamos/target/release/volamos
 A board is a `baseboards/*.exp` file: the compiler flags the tests are built
 with and the simulator that runs them. `board=` picks one for `check-gcc-amigaos`,
 `check-gcc-m68k`, `check-gcc-c`, `check-gcc-c++` and `check-libstdc++`, and
-defaults to `volamos`, which runs the tests on a 68000 under volamos.
+defaults to `volamos`, which runs the tests on a 68000 under volamos with 11 MB
+of RAM. `check-libstdc++` defaults to `volamos/-mcrt=newlib/-m68020-60/-m68881`
+instead: its thread tests need more memory than a 68000 addresses, and on a
+68020 or later the board has 32 MB.
 
 Options after `volamos` and a slash are added to every compile and link, so
 any combination of runtime, CPU, FPU and code model works without a board
