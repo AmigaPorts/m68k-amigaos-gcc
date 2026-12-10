@@ -571,6 +571,43 @@ jobs:
           path: log/
           if-no-files-found: ignore
 
+      # debug-strip-crash: strip segfaults on libctf.a with gcc#307
+      - name: Debug the strip crash
+        if: failure()
+        run: |
+          sudo apt-get install -y --no-install-recommends gdb valgrind
+          mkdir -p strip-debug
+          cp -v build-*-m68k-amigaos/binutils/libctf/.libs/libctf.a strip-debug/build-libctf.a || true
+          cp -v output/amigaos/*/lib/libctf.a strip-debug/installed-libctf.a || true
+          wrappers=$(ls -d "$PWD"/build-*-m68k-amigaos/build-tools/target-compiler)
+          {
+            echo "PREFIX=$PREFIX"
+            make -s HOST=m68k-amigaos BOOTSTRAP_PREFIX="$PREFIX" print-HOST_TOOL_PREFIX
+            PATH="$wrappers:$PATH" type -a m68k-amigaos-strip
+            ls -l "$wrappers" "$(dirname "$wrappers")/target-exec"
+            readlink -f "$wrappers/m68k-amigaos-strip"
+            cat /proc/sys/kernel/core_pattern
+            ulimit -a
+          } > strip-debug/environment.txt 2>&1 || true
+          strip=$(readlink -f "$wrappers/m68k-amigaos-strip")
+          for f in build installed; do
+            [ -f "strip-debug/$f-libctf.a" ] || continue
+            cp "strip-debug/$f-libctf.a" "strip-debug/gdb-$f.a"
+            gdb -batch -ex run -ex bt -ex 'info registers' \
+              --args "$strip" --strip-debug "strip-debug/gdb-$f.a" > "strip-debug/gdb-$f.txt" 2>&1 || true
+            cp "strip-debug/$f-libctf.a" "strip-debug/valgrind-$f.a"
+            valgrind "$strip" --strip-debug "strip-debug/valgrind-$f.a" > "strip-debug/valgrind-$f.txt" 2>&1 || true
+          done
+          tail -n 30 strip-debug/*.txt
+
+      - name: Upload the strip crash
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: strip-debug
+          path: strip-debug/
+          if-no-files-found: ignore
+
   build_mingw:
     name: Build MinGW hosted toolchain
     # best effort until the Canadian-cross path issues are fixed: a failure
