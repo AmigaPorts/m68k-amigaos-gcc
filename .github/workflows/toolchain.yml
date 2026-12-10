@@ -598,6 +598,14 @@ jobs:
             cp "strip-debug/$f-libctf.a" "strip-debug/valgrind-$f.a"
             valgrind "$strip" --strip-debug "strip-debug/valgrind-$f.a" > "strip-debug/valgrind-$f.txt" 2>&1 || true
           done
+          # the crash itself, from the core that systemd-coredump kept
+          coredumpctl list > strip-debug/coredumps.txt 2>&1 || true
+          coredumpctl info > strip-debug/coredump-info.txt 2>&1 || true
+          coredumpctl debug --debugger-arguments='-batch -ex bt -ex "info registers" -ex "x/8i $pc"' \
+            > strip-debug/coredump-gdb.txt 2>&1 || true
+          # the failed install again, in place: the same path, directory and environment
+          PATH="$wrappers:$PATH" make -C "$(ls -d build-*-m68k-amigaos-m68k-amigaos/binutils/libctf)" install-libLTLIBRARIES \
+            > strip-debug/reinstall.txt 2>&1 || true
           tail -n 30 strip-debug/*.txt
 
       - name: Upload the strip crash
