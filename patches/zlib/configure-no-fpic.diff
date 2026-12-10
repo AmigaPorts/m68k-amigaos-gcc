@@ -1,0 +1,16 @@
+configure: no -fPIC
+
+configure adds -fPIC unconditionally and test-compiles with it. The hunk
+linker has no GOT, and gcc rejects -fPIC.
+
+--- a/configure
++++ b/configure
+@@ -245,7 +245,7 @@
+ if test "$gcc" -eq 1 && ($cc -c $test.c) >> configure.log 2>&1; then
+   echo ... using gcc >> configure.log
+   CC="$cc"
+-  CFLAGS="${CFLAGS--O3} -fPIC"
++  CFLAGS="${CFLAGS--O3}"
+   SFLAGS="${CFLAGS--O3}"
+   if test "$ARCHS"; then
+     CFLAGS="${CFLAGS} ${ARCHS}"
