@@ -13,6 +13,9 @@ binutils:
 * `amiga-2.47`: binutils 2.47 with AmigaOS support and DWARF2 debugging (default)
 * `amiga-2.46`: binutils 2.46, no longer supported
 
+ixemul:
+* `integration`: [jjodevbase/ixemul](https://github.com/jjodevbase/ixemul)'s `main`, with the fixes not yet merged there (default)
+
 ## Switching modules
 
 The Makefile has targets that switch all the modules to an older state. To

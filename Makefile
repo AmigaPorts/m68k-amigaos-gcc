@@ -504,7 +504,7 @@ help:
 	echo "make all                 build and install all"
 	echo "make all-dist            all, plus what the release packages add: sdks, vbcc, vlink, zlib, libpng, flexcat"
 	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library)"
-	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libnix, ixemul, libgcc, clib2, libdebug, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
+	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libnix, ixemul, ixemul-src, libgcc, clib2, libdebug, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
 	echo "make clean               remove the build folder"
 	echo "make clean-<target>      remove the target's build folder"
 	echo "make package             package the prefix folder for the destination host"
@@ -649,7 +649,7 @@ clean-libnix:
 
 .PHONY: clean-ixemul
 clean-ixemul:
-	rm -rf $(BUILD)/ixemul
+	rm -rf $(BUILD)/ixemul $(BUILD)/ixemul-src
 
 .PHONY: clean-clib2
 clean-clib2:
@@ -714,7 +714,7 @@ repos-current:
 	scripts/repos current
 
 .PHONY: update
-update: repos-current update-gcc update-binutils update-lha update-fd2pragma update-ira update-flexcat update-sfdc update-vasm update-vbcc update-vlink update-libnix update-clib2 update-libc-test update-libdebug update-libpthread update-ndk update-newlib update-netinclude
+update: repos-current update-gcc update-binutils update-lha update-fd2pragma update-ira update-flexcat update-sfdc update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libdebug update-libpthread update-ndk update-newlib update-netinclude
 
 # Each pulls a module checkout forward; see scripts/update-module.
 .PHONY: update-gcc
@@ -760,6 +760,10 @@ update-vlink: $(PROJECTS)/vlink/Makefile
 .PHONY: update-libnix
 update-libnix: $(PROJECTS)/libnix/Makefile.m68k-amigaos
 	@scripts/update-module $(PROJECTS)/libnix
+
+.PHONY: update-ixemul
+update-ixemul: $(PROJECTS)/ixemul/configure
+	@scripts/update-module $(PROJECTS)/ixemul
 
 .PHONY: update-clib2
 update-clib2: $(PROJECTS)/clib2/LICENSE
@@ -1873,6 +1877,35 @@ $(BUILD)/ixemul/_done: $(IXEMUL_ARCHIVES) $(IXEMUL_HEADERS) scripts/sdk-patch $(
 	printf '!<arch>\n' >$(PREFIX)/$(TARGET)/ixemul/lib/libm.a
 	echo "done" >$@
 
+# ixemul from source, with its own configure and make, in $(BUILD)/ixemul-src: the library
+# for each CPU and FPU, the startup files, the libc.a variants and the utilities.  Nothing
+# is installed.
+# - ixemul only builds in its source tree, hence the copy, in which
+#   scripts/split-string-literals rewrites the multi-line string literals of the inline
+#   assembly, which GCC 3.3 and later reject.
+# - Autoconf 2.13 takes the build machine to be the host unless --build names it.
+# - configure's tests and the utilities link with the libc.a of the installed SDK, which
+#   -mcrt=ixemul searches before any -L.
+# - ZONEINFO=: the timezone database is compiled by a zic built for the target.
+IXEMUL_SRC_FILES = $(wildcard $(addprefix $(PROJECTS)/ixemul/,* */* */*/*))
+IXEMUL_SRC_CONFIGURE = --host=$(TARGET) --build=$$($(BUILD_CC) -dumpmachine) --prefix=$(PREFIX)/$(TARGET)/ixemul
+
+.PHONY: ixemul-src
+ixemul-src: $(BUILD)/ixemul-src/_done
+
+$(BUILD)/ixemul-src/_done: $(PROJECTS)/ixemul/configure $(IXEMUL_SRC_FILES) scripts/split-string-literals $(BUILD)/gcc/_libgcc_done $(BUILD)/ndk-include_ndk $(BUILD)/ixemul/_done
+	rm -rf $(BUILD)/ixemul-src
+	mkdir -p $(BUILD)/ixemul-src
+	rsync -a --no-group --exclude=.git $(PROJECTS)/ixemul/ $(BUILD)/ixemul-src/
+	$(L0)"split ixemul-src string literals"$(L1) find $(BUILD)/ixemul-src -name '*.[ch]' -exec scripts/split-string-literals {} + $(L2)
+	$(L0)"configure ixemul-src"$(L1) cd $(BUILD)/ixemul-src && CC=$(TARGET)-gcc AR="$(TARGET_AR_FOR_BUILD)" RANLIB="$(TARGET_RANLIB_FOR_BUILD)" LDFLAGS=-mcrt=ixemul ./configure $(IXEMUL_SRC_CONFIGURE) $(L2)
+	$(L0)"make ixemul-src"$(L1) $(MAKE) -C $(BUILD)/ixemul-src ZONEINFO= $(L2)
+	echo "done" >$@
+
+# repos-current: a .repos from before ixemul was a module has no line for it
+$(PROJECTS)/ixemul/configure: | repos-current
+	scripts/repos clone ixemul 4
+
 # =================================================
 # sdk installation
 # =================================================
@@ -2240,6 +2273,7 @@ SHELL_SCRIPTS = \
 	.github/scripts/pr-status.sh \
 	.github/scripts/toolchain-cache.sh
 PYTHON_SCRIPTS = \
+	scripts/split-string-literals \
 	.github/scripts/ci-command.py
 
 .PHONY: check-shell
