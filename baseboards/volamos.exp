@@ -40,6 +40,20 @@ process_multilib_options ""
 set variant_flags [board_info $board multilib_flags]
 if {[regexp -- {-m(?:cpu=)?(680[2346]0)} $variant_flags -> cpu]} {
     regsub -- {--cpu \S+} $volamos_options "--cpu $cpu" volamos_options
+    # The 68040 and 68060 FPUs trap, for software to finish the instruction, on
+    #   - a denormal or unnormal operand of any FPU instruction, an fmove too
+    #     (vector 55, unsupported data type);
+    #   - every result that overflows or underflows (vectors 53 and 51), even
+    #     with those exceptions disabled in the FPCR.
+    # AmigaOS on these CPUs always has 68040.library or 68060.library, whose
+    # FPSP handles the traps; --fpsp does the same.
+    # GCC must not emit the instructions these CPUs lack (fsin, fetox, fmod,
+    # movep, 64-bit mulu.l, ...) for -m68040, -m68060, -m68020-40 or
+    # -m68020-60, but --fpsp emulates those as well, so these runs don't catch
+    # a compiler that does.
+    if {$cpu eq "68040" || $cpu eq "68060"} {
+        append volamos_options " --fpsp"
+    }
 }
 set variant_fpu [regexp -- {-m68881|-mhard-float} $variant_flags]
 if {$variant_fpu} {
