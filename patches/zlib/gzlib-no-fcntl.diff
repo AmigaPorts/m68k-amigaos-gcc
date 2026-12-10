@@ -1,0 +1,26 @@
+gzlib: no fcntl()
+
+gzdopen() calls fcntl() to set O_NONBLOCK and O_CLOEXEC, which mean nothing
+on AmigaOS, and newlib has no fcntl().
+
+--- a/gzlib.c
++++ b/gzlib.c
+@@ -255,17 +255,8 @@
+     else if (fd == -2)
+         state->fd = _wopen(path, oflag, _S_IREAD | _S_IWRITE);
+ #endif
+-    else {
+-#ifdef O_NONBLOCK
+-        if (oflag & O_NONBLOCK)
+-            fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+-#endif
+-#if defined(O_CLOEXEC) && defined(FD_CLOEXEC)
+-        if (oflag & O_CLOEXEC)
+-            fcntl(fd, F_SETFD, fcntl(fd, F_GETFD) | FD_CLOEXEC);
+-#endif
++    else
+         state->fd = fd;
+-    }
+     if (state->fd == -1) {
+         free(state->path);
+         free(state);

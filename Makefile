@@ -2502,20 +2502,10 @@ $(BUILD)/$(zlib_DIR)/Makefile: $(PROJECTS)/$(zlib_DIR)/configure $(BUILD)/gcc/_l
 	$(call MULTICONFIGURE,$(zlib_DIR),libz.a,)
 	@touch $@
 
-# zlib's configure adds -fPIC unconditionally and test-compiles with it; the
-# hunk linker has no GOT and gcc rejects -fPIC, so drop it before configure
-# runs.
-# gzdopen() calls fcntl() to set O_NONBLOCK and O_CLOEXEC, which mean nothing
-# on AmigaOS and which newlib has no fcntl() for. Each call goes with the if
-# above it: dropping only the call left the ifs to guard "state->fd = fd;".
-# The grep fails the build if a new zlib lays them out differently.
-$(PROJECTS)/$(zlib_DIR)/configure: $(DOWNLOAD)/$(zlib_DIR).tar.gz
+$(PROJECTS)/$(zlib_DIR)/configure: $(DOWNLOAD)/$(zlib_DIR).tar.gz $(wildcard patches/zlib/*.diff) \
+		scripts/sdk-patch
 	tar -C $(PROJECTS) -xf $(DOWNLOAD)/$(zlib_DIR).tar.gz
-	sed -i.bak 's/ -fPIC"/"/' $@
-	sed -i.bak -E '/if \(oflag & O_(NONBLOCK|CLOEXEC)\)$$/{N;/\n *fcntl\(fd, /d;}' \
-		$(PROJECTS)/$(zlib_DIR)/gzlib.c
-	rm $@.bak $(PROJECTS)/$(zlib_DIR)/gzlib.c.bak
-	! grep -q 'fcntl(fd, ' $(PROJECTS)/$(zlib_DIR)/gzlib.c
+	scripts/sdk-patch $(PROJECTS)/$(zlib_DIR) $(wildcard patches/zlib/*.diff)
 	@touch $@
 
 # =================================================
@@ -2554,8 +2544,10 @@ $(BUILD)/$(libpng_DIR)/Makefile: $(PROJECTS)/$(libpng_DIR)/configure
 	$(call MULTICONFIGURE,$(libpng_DIR),libpng.a,--host=$(TARGET))
 	@touch $@
 
-$(PROJECTS)/$(libpng_DIR)/configure: $(DOWNLOAD)/$(libpng_DIR).tar.xz $(BUILD)/$(zlib_DIR)/_done $(BUILD)/libnix/_done
+$(PROJECTS)/$(libpng_DIR)/configure: $(DOWNLOAD)/$(libpng_DIR).tar.xz $(wildcard patches/libpng/*.diff) \
+		scripts/sdk-patch $(BUILD)/$(zlib_DIR)/_done $(BUILD)/libnix/_done
 	tar -C $(PROJECTS) -xf $(DOWNLOAD)/$(libpng_DIR).tar.xz
+	scripts/sdk-patch $(PROJECTS)/$(libpng_DIR) $(wildcard patches/libpng/*.diff)
 	@touch $@
 
 # =================================================

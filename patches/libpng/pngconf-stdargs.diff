@@ -1,0 +1,28 @@
+pngconf: PNGCAPI is the C library's convention, __stdargs
+
+libpng's functions and callbacks default to it, so libpng.a takes its
+arguments on the stack, also when the program calling it is built with
+-mregparm, and its pointer to longjmp() has the convention of longjmp().
+PNGAPI and PNGCBAPI can still be defined to build libpng and the programs
+otherwise.
+
+--- a/pngconf.h
++++ b/pngconf.h
+@@ -237,6 +237,17 @@
+ #  endif /* other system, !OS/2 */
+ #endif /* !Windows/x86 */
+ 
++/* AmigaOS: the C library's functions take their arguments on the stack, also
++ * when the program calling them passes them in registers (-mregparm), and
++ * libpng calls longjmp() through a pointer of this convention.  libpng's own
++ * functions and its callbacks default to it, so they work with programs built
++ * either way.  To build libpng and the programs with register arguments for
++ * those, define PNGAPI and PNGCBAPI to nothing for both.
++ */
++#if defined(__amigaos__) && defined(__GNUC__) && !defined(PNGCAPI)
++#  define PNGCAPI __stdargs
++#endif
++
+ /* Now do all the defaulting . */
+ #ifndef PNGCAPI
+ #  define PNGCAPI
