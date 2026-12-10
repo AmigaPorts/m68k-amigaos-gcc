@@ -25,12 +25,12 @@ The executables built with `-Os` for the 68000, stripped, in bytes:
 
 | runtime | empty | hello | `%f` | date | minigzip |
 |---|---:|---:|---:|---:|---:|
-| `-mcrt=nix20` | 1880 | 5408 | 14412 | 8068 | 66772 |
-| `-mcrt=nix13` | 2100 | 5636 | 14568 | 8184 | 67152 |
-| `-mcrt=library` | 1880 | 2292 | 11048 | 2460 | 53788 |
-| `-mcrt=newlib` | 5880 | 15152 | 51516 | 47716 | 122432 |
-| `-mcrt=clib2` | 15308 | 15744 | 30872 | 21680 | 79968 |
-| `-mcrt=ixemul` | 4340 | 4388 | 4460 | 12368 | 55220 |
+| `-mcrt=nix20` | 1916 | 5464 | 14976 | 8248 | 66676 |
+| `-mcrt=nix13` | 2140 | 5696 | 15236 | 8252 | 67000 |
+| `-mcrt=library` | 1916 | 2328 | 11680 | 2496 | 53856 |
+| `-mcrt=newlib` | 4808 | 13044 | 39372 | 39240 | 105120 |
+| `-mcrt=clib2` | 15256 | 15692 | 30964 | 22768 | 80000 |
+| `-mcrt=ixemul` | 4340 | 4388 | 4460 | 12368 | 55256 |
 
 - empty: `int main(void) { return 0; }`, the startup code alone
 - hello: `puts("hello, world")`, which adds stdio
@@ -93,9 +93,9 @@ changes zlib needs on AmigaOS; `-s` links them stripped:
 z=<toolchain checkout>/projects/zlib-1.4
 for crt in nix20 nix13 library newlib clib2 ixemul; do
   for p in empty hello printf-f date; do
-    m68k-amigaos-gcc -mcrt=$crt -Os -fomit-frame-pointer -s -o $p-$crt $p.c -lm
+    m68k-amigaos-gcc -mcrt=$crt -Os -s -o $p-$crt $p.c -lm
   done
-  m68k-amigaos-gcc -mcrt=$crt -Os -fomit-frame-pointer -s -DZ_HAVE_UNISTD_H -I$z \
+  m68k-amigaos-gcc -mcrt=$crt -Os -s -DZ_HAVE_UNISTD_H -I$z \
     -o minigzip-$crt $z/test/minigzip.c \
     $z/{adler32,crc32,deflate,inflate,inffast,inftrees,trees,zutil,gzlib,gzread,gzwrite,gzclose}.c
 done
@@ -115,7 +115,8 @@ ls -l *-nix20 *-nix13 *-library *-newlib *-clib2 *-ixemul
 | C11 library | none | `quick_exit()` | none | none |
 | C23 library | `strdup()`, `strndup()` | `strdup()`, `strndup()`, `memccpy()`, `<stdbit.h>` | `strdup()`, `strndup()`, `memccpy()` | `strdup()`, `strndup()`, `memccpy()` |
 | POSIX files and directories | most | most | most | most |
-| `popen()`, `system()` | yes | no | yes | yes |
+| `popen()`, `system()` | yes | yes | yes | yes |
+| `posix_spawn()`, `waitpid()` | yes | yes | `waitpid()` only | no |
 | `fork()` | no | no | `vfork()` only | no |
 | sockets | `-lsocket` | no | `ixnet.library` | `-lnet` |
 | locale | `locale.library` | "C" | "C" | `locale.library` |
@@ -235,11 +236,12 @@ prints and reads only 17 significant digits.
 Of POSIX, most of the file, directory and time functions: `open()`,
 `stat()`, `lstat()`, `fstat()`, `opendir()`, `mkdir()`, `getcwd()`,
 `chdir()`, `link()`, `symlink()`, `utime()`, `gettimeofday()`,
-`clock_gettime()`, `sleep()`, `usleep()`, `getpid()`, and `kill()` for
-`SIGINT` and `SIGTERM`. None of the process, pipe and file descriptor
-functions: `fork()`, `exec*()`, `pipe()`, `popen()`, `dup()`, `fcntl()`,
-`access()` and `sigaction()` are missing, and `system()` fails with
-`ENOSYS`. `getenv()` doesn't see AmigaDOS variables.
+`clock_gettime()`, `sleep()`, `usleep()`, `getpid()`, `access()`, and
+`kill()` for `SIGINT` and `SIGTERM`. Programs start others with `system()`,
+`popen()` and `posix_spawn()`, and wait for them with `waitpid()`. `pipe()`
+connects the threads of one program. `fork()`, `exec*()`, `dup()`, `fcntl()`
+and `sigaction()` are missing. `environ` starts with the local variables of the
+shell, and `setenv()` changes only the program's copy.
 
 The system clock runs on local time, the time zone of the default locale:
 `time()` and file dates are UTC, and `localtime()` gives the clock's time

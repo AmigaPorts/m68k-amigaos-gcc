@@ -140,8 +140,8 @@ The board combinations worth running, and their latest results:
 | `volamos/-mcrt=ixemul/-m68020-60` | ✅ | ? | |
 | `volamos/-mcrt=ixemul/-m68020-60/-m68881` | ✅ | ? | yes |
 | `volamos/-mcrt=ixemul/-m68020-60/-m68881/-fbaserel32` | ? | ? | |
-| `volamos/-mcrt=clib2` | ✅ | ❌ 31 | |
-| `volamos/-mcrt=clib2/-m68020-60/-m68881` | ✅ | ❌ 33 | |
+| `volamos/-mcrt=clib2` | ✅ | [❌ 31](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/470) | |
+| `volamos/-mcrt=clib2/-m68020-60/-m68881` | ✅ | [❌ 31](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/470) | |
 
 [^check]: `make check` runs `check-gcc-c` on these, and gates releases.
 
