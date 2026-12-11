@@ -445,9 +445,10 @@ jobs:
       # release's make check, only when they built one.  Not zipped: the
       # artifact is the tarball itself, named after it.  Uploaded when a test
       # after package failed too, to debug it with; release.yml publishes
-      # only what passed
+      # only what passed.  No name when the checkout failed: then upload-artifact
+      # would only add an error about its empty path
       - name: Upload toolchain tarball
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.package.outputs.filename != '' }}
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.package.outputs.filename }}
