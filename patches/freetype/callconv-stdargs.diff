@@ -15,13 +15,13 @@ nothing to build FreeType and the programs otherwise.
  
 +  /*
 +   * The calling convention of FreeType's functions and of the callbacks it
-+   * calls.  On AmigaOS, they take their arguments on the stack, as the C
++   * calls.  On m68k AmigaOS, they take their arguments on the stack, as the C
 +   * library's do, also when a program passes them in registers
 +   * (-mregparm).  To build FreeType and the programs with register
 +   * arguments instead, define `FT_CALLCONV` to nothing for both.
 +   */
 +#ifndef FT_CALLCONV
-+#  if defined( __amigaos__ ) && defined( __GNUC__ )
++#  if defined( __amigaos__ ) && defined( __mc68000__ ) && defined( __GNUC__ )
 +#    define FT_CALLCONV  __stdargs
 +#  else
 +#    define FT_CALLCONV  /* nothing */

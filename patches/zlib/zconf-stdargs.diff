@@ -10,11 +10,11 @@ ZEXPORTVA can still be defined to build zlib and the programs otherwise.
  #ifndef ZEXTERN
  #  define ZEXTERN extern
  #endif
-+/* AmigaOS: zlib's functions take their arguments on the stack, as the C
-+   library's do, also when a program calling them passes them in registers
++/* m68k AmigaOS: zlib's functions take their arguments on the stack, as the
++   C library's do, also when a program calling them passes them in registers
 +   (-mregparm).  To build zlib and the programs with register arguments
 +   instead, define ZEXPORT and ZEXPORTVA to nothing for both. */
-+#if defined(__amigaos__) && defined(__GNUC__)
++#if defined(__amigaos__) && defined(__mc68000__) && defined(__GNUC__)
 +#  ifndef ZEXPORT
 +#    define ZEXPORT __stdargs
 +#  endif
@@ -31,11 +31,11 @@ ZEXPORTVA can still be defined to build zlib and the programs otherwise.
  #ifndef ZEXTERN
  #  define ZEXTERN extern
  #endif
-+/* AmigaOS: zlib's functions take their arguments on the stack, as the C
-+   library's do, also when a program calling them passes them in registers
++/* m68k AmigaOS: zlib's functions take their arguments on the stack, as the
++   C library's do, also when a program calling them passes them in registers
 +   (-mregparm).  To build zlib and the programs with register arguments
 +   instead, define ZEXPORT and ZEXPORTVA to nothing for both. */
-+#if defined(__amigaos__) && defined(__GNUC__)
++#if defined(__amigaos__) && defined(__mc68000__) && defined(__GNUC__)
 +#  ifndef ZEXPORT
 +#    define ZEXPORT __stdargs
 +#  endif
