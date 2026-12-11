@@ -8,18 +8,19 @@ otherwise.
 
 --- a/pngconf.h
 +++ b/pngconf.h
-@@ -237,6 +237,17 @@
+@@ -237,6 +237,18 @@
  #  endif /* other system, !OS/2 */
  #endif /* !Windows/x86 */
  
-+/* AmigaOS: the C library's functions take their arguments on the stack, also
-+ * when the program calling them passes them in registers (-mregparm), and
++/* m68k AmigaOS: the C library's functions take their arguments on the stack,
++ * also when the program calling them passes them in registers (-mregparm), and
 + * libpng calls longjmp() through a pointer of this convention.  libpng's own
 + * functions and its callbacks default to it, so they work with programs built
 + * either way.  To build libpng and the programs with register arguments for
 + * those, define PNGAPI and PNGCBAPI to nothing for both.
 + */
-+#if defined(__amigaos__) && defined(__GNUC__) && !defined(PNGCAPI)
++#if defined(__amigaos__) && defined(__mc68000__) && defined(__GNUC__) && \
++    !defined(PNGCAPI)
 +#  define PNGCAPI __stdargs
 +#endif
 +
