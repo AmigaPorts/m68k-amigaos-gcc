@@ -2068,7 +2068,9 @@ check-fast:
 # a4-relative data in one run, and volamos/-mcrt=newlib/-m68060 newlib, the
 # soft-float 68020 multilib and code for the 68060, which lacks some 68020
 # instructions.  libc-test passes on clib2: both groups, and the math one with
-# an FPU too.
+# an FPU too.  Its functional group passes on newlib and libnix too, with the
+# expected failures scripts/libc-test lists; with the FPU, -ffloat-store rounds
+# a double to its precision on assignment, as C99 wants and gcc doesn't on m68k.
 .PHONY: check
 check:
 	$(MAKE) --no-print-directory check-shell
@@ -2082,6 +2084,9 @@ check:
 	$(MAKE) --no-print-directory check-gcc-c++
 	$(MAKE) --no-print-directory check-libc-test libc-test-crt=clib2 libc-test-cflags="-O2"
 	$(MAKE) --no-print-directory check-libc-test libc-test-crt=clib2 libc-test-group=math libc-test-cflags="-O2 -m68020-60 -m68881"
+	$(MAKE) --no-print-directory check-libc-test libc-test-crt=newlib libc-test-group=functional libc-test-cflags="-O2"
+	$(MAKE) --no-print-directory check-libc-test libc-test-crt=newlib libc-test-group=functional libc-test-cflags="-O2 -m68020-60 -m68881 -ffloat-store"
+	$(MAKE) --no-print-directory check-libc-test libc-test-crt=nix20 libc-test-group=functional libc-test-cflags="-O2"
 
 # The gas and ld dump tests for the hunk target run on the build machine under DejaGnu.
 # The gas m68k tests written for ELF expect % register syntax and fail on this target,
@@ -2343,8 +2348,8 @@ check-examples-debugging: $(call if-missing,$(BUILD)/binutils/_gdb,gdb)
 # libc-test, musl's testsuite: its groups of tests (math, and functional for
 # printf, scanf, strto*, fnmatch, qsort and the string functions) on one C
 # runtime, built with libc-test-cflags and run under volamos, see
-# scripts/libc-test.  make check runs it on clib2 only: the other runtimes
-# still have failures to sort out.
+# scripts/libc-test.  make check runs both groups on clib2, and the functional
+# one on newlib and libnix; the math group still fails on those two (#239).
 #   make check-libc-test libc-test-crt=newlib libc-test-cflags="-m68020-60 -m68881"
 #   make check-libc-test libc-test-group=functional
 libc-test-group ?= math functional
