@@ -38,6 +38,10 @@ expected_failures() {
 	# swprintf needs UTF-8, and newlib is built with --disable-newlib-mb; newlib's
 	# fwscanf() reads no hex floats, and %n doesn't count white space
 	functional/newlib) echo "swprintf fwscanf" ;;
+	# the same, and libnix's printf computes fewer digits than %.*f asks for;
+	# strtod, strtof and strtold round wrong at the denormal and overflow
+	# boundaries: AmigaPorts/m68k-amigaos-gcc#300
+	functional/nix20) echo "swprintf fwscanf snprintf strtod strtof strtold" ;;
 	esac
 }
 
