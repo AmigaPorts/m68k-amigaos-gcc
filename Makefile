@@ -25,7 +25,7 @@ TARGET ?= m68k-amigaos
 
 # Keep native builds identical to the original build.  HOST is only set when
 # building tools that will run on another system (for example MinGW or AmigaOS).
-ifneq (,$(strip $(HOST)))
+ifneq (,$(HOST))
   BUILD_TRIPLET ?= $(shell cc -dumpmachine 2>/dev/null)
   HOST_CONFIGURE := --build=$(BUILD_TRIPLET) --host=$(HOST)
 endif
@@ -66,7 +66,7 @@ endif
 
 UNAME_S := $(shell uname -s)
 BUILD := $(CURDIR)/build-$(UNAME_S)-$(TARGET)
-ifneq (,$(strip $(HOST)))
+ifneq (,$(HOST))
   BUILD := $(BUILD)-$(HOST)
 endif
 
@@ -74,7 +74,7 @@ endif
 # toolchain: BOOTSTRAP_PREFIX, by default the PREFIX of this checkout's cross
 # build.  It compiles the AmigaOS programs, and its lha unpacks the SDKs and
 # makes the .lha package.
-ifeq ($(strip $(HOST)),$(strip $(TARGET)))
+ifeq ($(HOST),$(TARGET))
   BOOTSTRAP_PREFIX ?= $(shell cat $(CURDIR)/build-$(UNAME_S)-$(TARGET)/.prefix 2>/dev/null)
   ifneq (,$(strip $(BOOTSTRAP_PREFIX)))
     ifeq (,$(strip $(HOST_TOOL_PREFIX)))
@@ -119,7 +119,7 @@ endif
 export PREFIX
 # for m68k-amigaos-native, whose build must not find this prefix's as and ld
 START_PATH := $(PATH)
-ifeq (,$(strip $(HOST)))
+ifeq (,$(HOST))
 export PATH := $(PREFIX)/bin:$(PATH)
 endif
 BUILD_TOOLS := $(BUILD)/build-tools
@@ -169,9 +169,9 @@ endif
 # provides one (as it does for an AmigaOS host build).  Otherwise create
 # wrappers that run the newly built HOST tools through HOST_RUNNER.  GCC and
 # binutils themselves are still built only once, for HOST.
-ifneq (,$(strip $(HOST)))
+ifneq (,$(HOST))
 ifeq (,$(strip $(HOST_TOOL_PREFIX)))
-ifeq ($(strip $(HOST)),$(strip $(TARGET)))
+ifeq ($(HOST),$(TARGET))
 HOST_TOOL_PREFIX := $(patsubst %gcc,%,$(shell command -v $(HOST)-gcc 2>/dev/null))
 endif
 endif
@@ -407,7 +407,7 @@ CXXFLAGS_FOR_TARGET ?= $(strip $(filter-out -O%,$(CFLAGS_FOR_TARGET)) -Os)
 # $(E) is the environment of gcc's configure: the original one, exactly, in a
 # native build, and the flags for the host the toolchain runs on in a hosted
 # one (HOST=...).
-ifeq (,$(strip $(HOST)))
+ifeq (,$(HOST))
   CFLAGS ?= -O2
   CXXFLAGS ?= $(CFLAGS)
   BUILD_CFLAGS ?= $(CFLAGS)
@@ -573,7 +573,7 @@ all: gcc binutils $(ALL_GDB) gprof fd2pragma ira sfdc vasm libnix ixemul libgcc 
 
 # Everything the release packages have; flexcat only for the native hosts.
 .PHONY: all-dist
-all-dist: all all-sdk vbcc vlink zlib libpng $(if $(strip $(HOST)),,flexcat)
+all-dist: all all-sdk vbcc vlink zlib libpng $(if $(HOST),,flexcat)
 
 # The toolchain that runs on AmigaOS, built with this one in a build
 # directory of its own, and installed in NATIVE_PREFIX: by default the one
@@ -728,7 +728,7 @@ clean-newlib:
 # Package native builds for the build machine and cross builds for the machine
 # on which the produced tools run.  PACKAGE_PLATFORM may be overridden for a
 # more user-facing platform label without changing the configured HOST.
-ifeq (,$(strip $(HOST)))
+ifeq (,$(HOST))
 # short CPU-first cpu-os pair (x86_64-linux, arm64-darwin), stable across
 # distros unlike a full config triple; cross/hosted builds use $(HOST) below
 PACKAGE_PLATFORM ?= $(shell uname -m)-$(shell uname -s | tr '[:upper:]' '[:lower:]')
@@ -925,7 +925,7 @@ ifneq (,$(findstring amigaos,$(HOST)))
   CONFIG_BINUTILS += --disable-gdb --disable-plugins
 endif
 
-ifneq (,$(strip $(HOST)))
+ifneq (,$(HOST))
   LD_CROSS_MAKE_ENV := bfdplugin_LTLIBRARIES= noinst_LTLIBRARIES=
   LD_CROSS_MAKE_FLAGS := -e
 endif
@@ -992,7 +992,7 @@ $(BUILD)/binutils/gprof/Makefile: $(PROJECTS)/binutils/configure $(BUILD)/binuti
 
 GCC_LANGUAGES := c,c++
 # The toolchain that runs on AmigaOS has no Objective-C: its cc1obj is 30 MB.
-ifneq ($(strip $(HOST)),$(TARGET))
+ifneq ($(HOST),$(TARGET))
   GCC_LANGUAGES := $(GCC_LANGUAGES),objc
 endif
 ifneq (,$(ADDLANG))
@@ -1010,7 +1010,7 @@ CONFIG_GCC += --disable-wchar_t
 CONFIG_GCC += --disable-libstdcxx-filesystem-ts --enable-clocale=newlib
 CONFIG_GCC += --with-gcc-major-version-only
 
-ifneq ($(strip $(HOST)),$(TARGET))
+ifneq ($(HOST),$(TARGET))
 CONFIG_GCC += --with-headers=$(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/
 endif
 
@@ -1024,7 +1024,7 @@ ifneq (,$(findstring mingw,$(HOST)))
 CONFIG_GCC += --disable-canonical-system-headers --disable-libstdcxx-pch
 endif
 
-ifeq (,$(strip $(HOST)))
+ifeq (,$(HOST))
 CONFIG_GCC += --with-stage1-ldflags="-dynamic-libgcc -dynamic-libstdc++" --with-boot-ldflags="-dynamic-libgcc -dynamic-libstdc++"
 else
 CONFIG_GCC += --disable-werror
@@ -1055,7 +1055,7 @@ GCC_HOST_TOOLS := AR="$(HOST_TOOL_PREFIX)ar" AS="$(HOST_TOOL_PREFIX)as" \
 	RANLIB="$(HOST_TOOL_PREFIX)ranlib" READELF="$(HOST_TOOL_PREFIX)readelf" \
 	STRIP="$(HOST_TOOL_PREFIX)strip"
 endif
-ifneq (,$(strip $(HOST)))
+ifneq (,$(HOST))
 GCC_BUILD_MAKE_FLAGS := CFLAGS_FOR_BUILD="$(BUILD_CFLAGS)" CXXFLAGS_FOR_BUILD="$(BUILD_CXXFLAGS)" LDFLAGS_FOR_BUILD="$(BUILD_LDFLAGS)"
 # GCC's EXTRA_BUILD_FLAGS overrides the host flags propagated through
 # BASE_FLAGS_TO_PASS when recursing into build-machine C++ libraries.  GCC 16
@@ -1219,7 +1219,7 @@ ifneq (,$(findstring amigaos,$(HOST)))
 FD2PRAGMA_TARGET_CFLAGS := -DFD2PRAGMA_READARGS
 endif
 
-ifneq (,$(strip $(HOST)))
+ifneq (,$(HOST))
 FD2PRAGMA_BUILD_PREREQ := $(BUILD_TOOLS)/fd2pragma/_done
 endif
 
@@ -1328,7 +1328,7 @@ VASM_OUTFMTS := -DOUTAOUT -DOUTBIN -DOUTELF -DOUTGST -DOUTHANS -DOUTHUNK -DOUTIH
 ifneq (,$(findstring amigaos,$(HOST)))
 VASM_TARGET_MAKEFILE := Makefile.68k
 VASM_TARGET_MAKE_ARGS := CC="$(CC)" LD="$(CC)" CCOUT="-o " CFLAGS="-c -O2 $(HOST_CPU_FLAGS) $(HOST_CRT_FLAGS) -DAMIGA $(VASM_OUTFMTS)" LDFLAGS="-lm $(LDFLAGS)" TARGET= TARGETEXTENSION=$(EXEEXT)
-else ifneq (,$(strip $(HOST)))
+else ifneq (,$(HOST))
 VASM_TARGET_MAKEFILE := Makefile
 VASM_TARGET_MAKE_ARGS := CC="$(CC)" LD="$(CC)"
 else
@@ -1336,7 +1336,7 @@ VASM_TARGET_MAKEFILE := Makefile
 VASM_TARGET_MAKE_ARGS :=
 endif
 
-ifneq (,$(strip $(HOST)))
+ifneq (,$(HOST))
 VASM_BUILD_PREREQ := $(BUILD_TOOLS)/vasm/_done
 endif
 
@@ -1419,7 +1419,7 @@ $(PROJECTS)/vlink/Makefile:
 # on the host: brew only has lhasa, which cannot create archives and
 # parses some options differently
 LHA := $(PREFIX)/bin/lha$(EXEEXT)
-ifeq (,$(strip $(HOST)))
+ifeq (,$(HOST))
 LHA_PREREQ := $(LHA)
 LHA_FOR_BUILD ?= $(LHA)
 else
@@ -1714,7 +1714,7 @@ $(BUILD)/gcc/_libstdcxx_headers: $(LIBSTDCXX_HEADERS) $(BUILD)/gcc/_done
 	@touch $@
 
 $(BUILD)/gcc/_libgcc_done: $(BUILD)/libnix/_done $(BUILD)/libpthread/_done $(GCC_TARGET_PREREQ) $(BUILD)/gcc/_libstdcxx_headers $(shell find 2>/dev/null $(PROJECTS)/gcc/libgcc -type f)
-ifneq (,$(strip $(HOST)))
+ifneq (,$(HOST))
 	# Hosted target compilers do not search GCC's build-tree include directory.
 	# Install libgcc first so libstdc++ can find generated headers such as
 	# unwind.h through the installed compiler include directory.
@@ -1816,7 +1816,7 @@ NEWLIB_CFLAGS ?= $(CFLAGS_FOR_TARGET)
 NEWLIB_CXXFLAGS ?= $(NEWLIB_CFLAGS) -fno-exceptions -fno-rtti
 
 NEWLIB_CONFIG := CC=$(TARGET)-gcc CXX=$(TARGET)-g++
-ifneq (,$(strip $(HOST)))
+ifneq (,$(HOST))
 # A Canadian-cross build inherits HOST binutils from the environment.  Newlib
 # contains TARGET objects, so its archives must instead be created and indexed
 # by the newly built TARGET tools running through the appropriate runner.
@@ -1830,7 +1830,7 @@ newlib: $(BUILD)/newlib/_done
 $(BUILD)/newlib/_done: $(BUILD)/newlib/newlib/libc.a
 	@echo "done" >$@
 
-ifeq (,$(strip $(HOST)))
+ifeq (,$(HOST))
 NEWLIB_BINUTILS_PREREQ := $(BUILD)/binutils/_gdb
 else
 NEWLIB_BINUTILS_PREREQ := $(BUILD)/binutils/_done
