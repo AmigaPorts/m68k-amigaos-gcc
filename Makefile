@@ -581,10 +581,26 @@ all-dist: all all-sdk vbcc vlink zlib libpng $(if $(strip $(HOST)),,flexcat)
 NATIVE_PREFIX ?= $(or $(shell cat $(BUILD)-$(TARGET)/.prefix 2>/dev/null),$(CURDIR)/output/amigaos/$(notdir $(PREFIX)))
 NATIVE_MAKE = env PATH='$(START_PATH)' $(MAKE) HOST=$(TARGET) PREFIX=$(NATIVE_PREFIX) BOOTSTRAP_PREFIX=$(PREFIX)
 
+# Removed from NATIVE_PREFIX, which has the short names only, as the AmigaOS
+# toolchains always had: the target-prefixed names; c++ and ld.bfd, the same
+# programs as g++ and ld; elfedit, readelf and lto-dump, tools for toolchain
+# developers; and share: the man and info pages, and gdb's pretty printers.
+NATIVE_PRUNED := \
+	bin/$(TARGET)-* \
+	bin/c++ \
+	bin/elfedit \
+	bin/ld.bfd \
+	bin/lto-dump \
+	bin/readelf \
+	$(TARGET)/bin/ld.bfd \
+	$(TARGET)/bin/readelf \
+	share
+
 # + shares the jobserver, as $(MAKE) in the recipe itself would
 .PHONY: m68k-amigaos-native m68k-amigaos-native-lha
 m68k-amigaos-native:
 	+$(NATIVE_MAKE) all all-sdk
+	rm -rf $(addprefix $(NATIVE_PREFIX)/,$(NATIVE_PRUNED))
 
 m68k-amigaos-native-lha:
 	+$(NATIVE_MAKE) package-lha
@@ -729,7 +745,7 @@ package-lha: PACKAGE_FORMAT=lha
 package-lha: package
 
 package:
-	@test -n "$(GCC_VERSION)" || { echo "GCC_VERSION is empty - run make update first"; exit 1; }
+	test -n "$(GCC_VERSION)" || { echo "GCC_VERSION is empty - run make update first"; exit 1; }
 	$(L0)"package $(notdir $(PACKAGE_FILENAME))"$(L1) case "$(PACKAGE_FORMAT)" in \
 	  tar.xz) \
 	    XZ_OPT=-T0 tar -C "$(dir $(abspath $(PREFIX)))" -cJf "$(abspath $(PACKAGE_FILENAME))" "$(notdir $(abspath $(PREFIX)))"; \
@@ -918,11 +934,6 @@ BINUTILS_CMD := $(TARGET)-addr2line $(TARGET)-ar $(TARGET)-as $(TARGET)-c++filt 
 	$(TARGET)-ld $(TARGET)-nm $(TARGET)-objcopy $(TARGET)-objdump $(TARGET)-ranlib \
 	$(TARGET)-readelf $(TARGET)-size $(TARGET)-strings $(TARGET)-strip
 BINUTILS := $(patsubst %,$(PREFIX)/bin/%$(EXEEXT), $(BINUTILS_CMD))
-ifneq (,$(strip $(HOST)))
-ifeq ($(strip $(HOST)),$(TARGET))
-BINUTILS_HOST_ALIAS_CMD := addr2line ar as c++filt elfedit ld ld.bfd nm objcopy objdump ranlib readelf size strings strip
-endif
-endif
 
 .PHONY: binutils
 binutils: $(BUILD)/binutils/_done
@@ -934,9 +945,6 @@ $(BUILD)/binutils/_done: $(BUILD)/binutils/Makefile $(shell find 2>/dev/null $(P
 	$(L0)"make binutils ld"$(L1)$(LD_CROSS_MAKE_ENV) $(MAKE) $(LD_CROSS_MAKE_FLAGS) -C $(BUILD)/binutils all-ld $(L2)
 	$(L0)"install binutils"$(L1)$(MAKE) -C $(BUILD)/binutils install-strip-gas install-strip-binutils $(L2)
 	$(L0)"install binutils ld"$(L1)$(LD_CROSS_MAKE_ENV) $(MAKE) $(LD_CROSS_MAKE_FLAGS) -C $(BUILD)/binutils install-strip-ld $(L2)
-	@for tool in $(BINUTILS_HOST_ALIAS_CMD); do \
-		ln -f "$(PREFIX)/bin/$$tool$(EXEEXT)" "$(PREFIX)/bin/$(TARGET)-$$tool$(EXEEXT)"; \
-	done
 	@echo "done" >$@
 
 # A hosted build finds the bootstrap's ar and ranlib by their prefixed names,
@@ -980,10 +988,17 @@ $(BUILD)/binutils/gprof/Makefile: $(PROJECTS)/binutils/configure $(BUILD)/binuti
 	@mkdir -p $(BUILD)/binutils/gprof
 	$(L0)"configure gprof"$(L1) cd $(BUILD)/binutils/gprof && $(E) $(PROJECTS)/binutils/gprof/configure $(CONFIG_GPROF) $(L2)
 
-# =================================================
 # gcc
-# =================================================
-CONFIG_GCC = --prefix=$(PREFIX) --target=$(TARGET) $(HOST_CONFIGURE) $(CONFIG_VERSION) --enable-languages=c,c++,objc,$(ADDLANG) --enable-version-specific-runtime-libs --disable-libssp --disable-nls --without-zstd  \
+
+GCC_LANGUAGES := c,c++
+# The toolchain that runs on AmigaOS has no Objective-C: its cc1obj is 30 MB.
+ifneq ($(strip $(HOST)),$(TARGET))
+  GCC_LANGUAGES := $(GCC_LANGUAGES),objc
+endif
+ifneq (,$(ADDLANG))
+  GCC_LANGUAGES := $(GCC_LANGUAGES),$(ADDLANG)
+endif
+CONFIG_GCC = --prefix=$(PREFIX) --target=$(TARGET) $(HOST_CONFIGURE) $(CONFIG_VERSION) --enable-languages=$(GCC_LANGUAGES) --enable-version-specific-runtime-libs --disable-libssp --disable-nls --without-zstd  \
 	--disable-shared --enable-threads=$(THREADS)
 # m68k has no __float128, so libquadmath's configure decides to build
 # nothing; skip its 14 multilib configure runs.
@@ -1032,11 +1047,6 @@ GCC_CMD := $(TARGET)-c++ $(TARGET)-g++ $(TARGET)-gcc-$(GCC_DIR_VERSION) $(TARGET
 	$(TARGET)-gcov $(TARGET)-gcov-tool $(TARGET)-cpp $(TARGET)-gcc $(TARGET)-gcc-ar \
 	$(TARGET)-gcc-ranlib $(TARGET)-gcov-dump
 GCC := $(patsubst %,$(PREFIX)/bin/%$(EXEEXT), $(GCC_CMD))
-ifneq (,$(strip $(HOST)))
-ifeq ($(strip $(HOST)),$(TARGET))
-GCC_HOST_ALIAS_CMD := c++ g++ cpp gcc gcc-ar gcc-nm gcc-ranlib gcov gcov-dump gcov-tool
-endif
-endif
 
 ifneq (,$(strip $(HOST_TOOL_PREFIX)))
 GCC_HOST_TOOLS := AR="$(HOST_TOOL_PREFIX)ar" AS="$(HOST_TOOL_PREFIX)as" \
@@ -1111,9 +1121,6 @@ gcc: $(BUILD)/gcc/_done
 $(BUILD)/gcc/_done: $(BUILD)/gcc/Makefile $(shell find 2>/dev/null $(GCCD) -maxdepth 1 -type f ) $(HOST_RUNNER_SETUP_PREREQ) $(TARGET_RUNNER_WRAPPERS)
 	$(L0)"make gcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_HOST_TOOLS) $(GCC_BUILD_MAKE_FLAGS) all-gcc $(L2)
 	$(L0)"install gcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_HOST_TOOLS) $(GCC_BUILD_MAKE_FLAGS) install-strip-gcc $(L2)
-	for tool in $(GCC_HOST_ALIAS_CMD); do \
-		ln -f "$(PREFIX)/bin/$$tool$(EXEEXT)" "$(PREFIX)/bin/$(TARGET)-$$tool$(EXEEXT)"; \
-	done
 	echo "done" >$@
 
 $(BUILD)/gcc/Makefile: $(BUILD)/gcc.configure $(PROJECTS)/gcc/configure $(BUILD)/binutils/_done $(GCC_PREREQUISITE_SOURCES) $(TARGET_RUNNER_WRAPPERS) $(TARGET_BUILD_TOOLS_PREREQ) $(TARGET_EXEC_WRAPPERS) $(TARGET_COMPILER_WRAPPERS) $(TARGET_PREFIXED_EXEC_WRAPPERS) | $(PREFIX_STAMP)
@@ -1142,7 +1149,7 @@ TARGET_BUILD_BINUTILS_CONFIG := --prefix=$(TARGET_BUILD_TOOLS_PREFIX) \
 # the target libraries' configure link tests use it before there is one
 TARGET_BUILD_GCC_CONFIG := --prefix=$(TARGET_BUILD_TOOLS_PREFIX) \
 	--build=$(TARGET_BUILD_MACHINE) --host=$(TARGET_BUILD_MACHINE) \
-	--target=$(TARGET) --enable-languages=c,c++,objc,$(ADDLANG) \
+	--target=$(TARGET) --enable-languages=$(GCC_LANGUAGES) \
 	--enable-version-specific-runtime-libs --enable-lto \
 	--disable-bootstrap --disable-libssp --disable-nls --without-zstd \
 	--disable-shared --disable-werror --enable-threads=$(THREADS) \

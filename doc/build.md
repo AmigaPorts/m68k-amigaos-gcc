@@ -125,6 +125,9 @@ AmigaOS, with the one it just installed:
 | `m68k-amigaos-native` | `all` and `all-sdk` for AmigaOS, installed in `NATIVE_PREFIX` |
 | `m68k-amigaos-native-lha` | an `.lha` archive of `NATIVE_PREFIX`, to unpack on AmigaOS |
 
+The toolchain that runs on AmigaOS has the tools by their short names only
+(`gcc`, `as`, `ld`, ...), no Objective-C, and no man and info pages.
+
 `NATIVE_PREFIX` is `output/amigaos/<name of PREFIX>` in the checkout,
 unless set; like `PREFIX`, the build remembers it. The build has a
 directory of its own, so it doesn't disturb the cross toolchain's.
