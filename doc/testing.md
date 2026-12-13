@@ -38,6 +38,14 @@ configurations](#tested-configurations), and `check-libc-test` on clib2 at
 `make check-fast` runs the quick tests, in less than 5 minutes; CI runs them
 on every build.
 
+`make check` runs `check-fast` and two groups, each of which can also run
+alone:
+
+| group | runs |
+|---|---|
+| `check-libc` | `check-newlib`, `check-libnix` and `check-libc-test` |
+| `check-gcc` | `check-gcc-c` and `check-gcc-c++` |
+
 | target | `check` | `check-fast` | what |
 |---|---|---|---|
 | `check-gcc-amigaos` | yes | yes | gcc's AmigaOS target tests (`amigaos.exp`) |
@@ -48,13 +56,13 @@ on every build.
 | `check-libstdc++` | | | libstdc++'s testsuite (slow). It has known failures ([#495](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/495)) |
 | `check-newlib` | yes | | newlib's own testsuite, on both newlib boards |
 | `check-libc-test` | yes | | musl's testsuite, [libc-test](https://wiki.musl-libc.org/libc-test.html), see below. It has known failures ([#239](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/239)) |
-| `check-libnix` | yes | yes | libnix's target tests |
+| `check-libnix` | yes | | libnix's target tests |
 | `check-libpthread` | yes | yes | builds libpthread's test programs, runs its link checks, and runs under volamos the programs that pass there |
-| `check-examples` | yes | | `make check` in each of the [examples](../examples/), under volamos; `make -j` runs them in parallel. The C++ threads example needs `THREADS=amigaos` |
+| `check-examples` | yes | yes | `make check` in each of the [examples](../examples/), under volamos; `make -j` runs them in parallel. The C++ threads example needs `THREADS=amigaos` |
 | `check-binutils` | yes | yes | the gas and ld tests for the Amiga hunk format |
 | `check-sfdc` | yes | yes | sfdc's tests, and what it writes for a link library compiled with the cross compiler |
 | `check-multilib` | yes | yes | the multilib list against the driver's |
-| `check-shell` | yes | | shellcheck on the shell scripts of `scripts/` and `.github/scripts/` |
+| `check-shell` | yes | yes | shellcheck on the shell scripts of `scripts/` and `.github/scripts/` |
 | `check-python` | | | [ruff](https://docs.astral.sh/ruff/) on the Python scripts of `scripts/` and `.github/scripts/`; it needs ruff installed |
 
 Run the gcc testsuite targets one at a time, not together in one `make -j`
