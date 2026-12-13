@@ -539,6 +539,8 @@ help:
 	echo "make volamos             install the volamos simulator used by the testsuite"
 	echo "make check               run the pre-release tests (doc/testing.md)"
 	echo "make check-fast          run the quick tests, which CI runs on every build"
+	echo "make check-gcc           run make check's gcc testsuites"
+	echo "make check-libc          run make check's C runtime tests and libc-test"
 	echo "make check-<suite>       run one testsuite: gcc-amigaos, gcc-m68k, gcc-c, gcc-c++, newlib, libnix, libc-test, examples, ..."
 	echo "make update              perform git pull for all targets"
 	echo "make update-<target>     perform git pull for the given target"
@@ -2057,40 +2059,48 @@ check-gcc-libs:
 # The quick tests, which CI runs on every build and check starts with.
 .PHONY: check-fast
 check-fast:
+	$(MAKE) --no-print-directory check-shell
 	$(MAKE) --no-print-directory check-multilib
 	$(MAKE) --no-print-directory check-binutils
 	$(MAKE) --no-print-directory check-sfdc
 	$(MAKE) --no-print-directory check-gcc-amigaos
 	$(MAKE) --no-print-directory check-gcc-m68k
-	$(MAKE) --no-print-directory check-libnix
 	$(MAKE) --no-print-directory check-libpthread
-
-# What a release must pass; the release workflow runs it.  The GCC testsuites run
-# sequentially: they drive check-gcc-c in the same build tree, sharing gcc.sum
-# and testsuite/gcc-parallel, so they must not run at the same time.
-# volamos/-mcrt=nix20/-m68020-60/-m68881/-fbaserel32 covers 68020 code with FPU instructions on
-# a4-relative data in one run, and volamos/-mcrt=newlib/-m68060 newlib, the
-# soft-float 68020 multilib and code for the 68060, which lacks some 68020
-# instructions.  libc-test passes on clib2: both groups, and the math one with
-# an FPU too.  Its functional group passes on newlib and libnix too, with the
-# expected failures scripts/libc-test lists; with the FPU, -ffloat-store rounds
-# a double to its precision on assignment, as C99 wants and gcc doesn't on m68k.
-.PHONY: check
-check:
-	$(MAKE) --no-print-directory check-shell
-	$(MAKE) --no-print-directory check-fast
 	$(MAKE) --no-print-directory check-examples
-	$(MAKE) --no-print-directory check-newlib
+
+# The gcc testsuites of make check.  They run sequentially: they drive check-gcc-c in the same
+# build tree, sharing gcc.sum and testsuite/gcc-parallel, so they must not run at the same time.
+# volamos/-mcrt=nix20/-m68020-60/-m68881/-fbaserel32 covers 68020 code with FPU instructions on
+# a4-relative data in one run, and volamos/-mcrt=newlib/-m68060 newlib, the soft-float 68020
+# multilib and code for the 68060, which lacks some 68020 instructions.
+.PHONY: check-gcc
+check-gcc:
 	$(MAKE) --no-print-directory check-gcc-c
 	$(MAKE) --no-print-directory check-gcc-c board=volamos/-mcrt=ixemul/-m68020-60/-m68881
 	$(MAKE) --no-print-directory check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881/-fbaserel32
 	$(MAKE) --no-print-directory check-gcc-c board=volamos/-mcrt=newlib/-m68060
 	$(MAKE) --no-print-directory check-gcc-c++
+
+# The C runtimes' own tests, and libc-test's of make check.  libc-test passes on clib2: both
+# groups, and the math one with an FPU too.  Its functional group passes on newlib and libnix
+# too, with the expected failures scripts/libc-test lists; with the FPU, -ffloat-store rounds a
+# double to its precision on assignment, as C99 wants and gcc doesn't on m68k.
+.PHONY: check-libc
+check-libc:
+	$(MAKE) --no-print-directory check-newlib
+	$(MAKE) --no-print-directory check-libnix
 	$(MAKE) --no-print-directory check-libc-test libc-test-crt=clib2 libc-test-cflags="-O2"
 	$(MAKE) --no-print-directory check-libc-test libc-test-crt=clib2 libc-test-group=math libc-test-cflags="-O2 -m68020-60 -m68881"
 	$(MAKE) --no-print-directory check-libc-test libc-test-crt=newlib libc-test-group=functional libc-test-cflags="-O2"
 	$(MAKE) --no-print-directory check-libc-test libc-test-crt=newlib libc-test-group=functional libc-test-cflags="-O2 -m68020-60 -m68881 -ffloat-store"
 	$(MAKE) --no-print-directory check-libc-test libc-test-crt=nix20 libc-test-group=functional libc-test-cflags="-O2"
+
+# What a release must pass; the release workflow runs it.
+.PHONY: check
+check:
+	$(MAKE) --no-print-directory check-fast
+	$(MAKE) --no-print-directory check-libc
+	$(MAKE) --no-print-directory check-gcc
 
 # The gas and ld dump tests for the hunk target run on the build machine under DejaGnu.
 # The gas m68k tests written for ELF expect % register syntax and fail on this target,
