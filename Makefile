@@ -120,7 +120,7 @@ export PREFIX
 # for m68k-amigaos-native, whose build must not find this prefix's as and ld
 START_PATH := $(PATH)
 ifeq (,$(HOST))
-export PATH := $(PREFIX)/bin:$(PATH)
+  export PATH := $(PREFIX)/bin:$(PATH)
 endif
 BUILD_TOOLS := $(BUILD)/build-tools
 # Helpers which must run on the build machine are private build artifacts.
@@ -170,64 +170,64 @@ endif
 # wrappers that run the newly built HOST tools through HOST_RUNNER.  GCC and
 # binutils themselves are still built only once, for HOST.
 ifneq (,$(HOST))
-ifeq (,$(strip $(HOST_TOOL_PREFIX)))
-ifeq ($(HOST),$(TARGET))
-HOST_TOOL_PREFIX := $(patsubst %gcc,%,$(shell command -v $(HOST)-gcc 2>/dev/null))
-endif
-endif
-ifneq (,$(strip $(TARGET_TOOL_PREFIX)))
-TARGET_CC_FOR_BUILD := $(TARGET_TOOL_PREFIX)gcc
-TARGET_CXX_FOR_BUILD := $(TARGET_TOOL_PREFIX)g++
-TARGET_AR_FOR_BUILD := $(TARGET_TOOL_PREFIX)ar
-TARGET_RANLIB_FOR_BUILD := $(TARGET_TOOL_PREFIX)ranlib
-TARGET_EXEC_PREFIX_FOR_BUILD := $(TARGET_TOOL_PREFIX)
-else ifneq (,$(strip $(HOST_TOOL_PREFIX)))
-TARGET_CC_FOR_BUILD := $(HOST_TOOL_PREFIX)gcc
-TARGET_CXX_FOR_BUILD := $(HOST_TOOL_PREFIX)g++
-TARGET_AR_FOR_BUILD := $(HOST_TOOL_PREFIX)ar
-TARGET_RANLIB_FOR_BUILD := $(HOST_TOOL_PREFIX)ranlib
-TARGET_EXEC_PREFIX_FOR_BUILD := $(HOST_TOOL_PREFIX)
+  ifeq (,$(strip $(HOST_TOOL_PREFIX)))
+    ifeq ($(HOST),$(TARGET))
+      HOST_TOOL_PREFIX := $(patsubst %gcc,%,$(shell command -v $(HOST)-gcc 2>/dev/null))
+    endif
+  endif
+  ifneq (,$(strip $(TARGET_TOOL_PREFIX)))
+    TARGET_CC_FOR_BUILD := $(TARGET_TOOL_PREFIX)gcc
+    TARGET_CXX_FOR_BUILD := $(TARGET_TOOL_PREFIX)g++
+    TARGET_AR_FOR_BUILD := $(TARGET_TOOL_PREFIX)ar
+    TARGET_RANLIB_FOR_BUILD := $(TARGET_TOOL_PREFIX)ranlib
+    TARGET_EXEC_PREFIX_FOR_BUILD := $(TARGET_TOOL_PREFIX)
+  else ifneq (,$(strip $(HOST_TOOL_PREFIX)))
+    TARGET_CC_FOR_BUILD := $(HOST_TOOL_PREFIX)gcc
+    TARGET_CXX_FOR_BUILD := $(HOST_TOOL_PREFIX)g++
+    TARGET_AR_FOR_BUILD := $(HOST_TOOL_PREFIX)ar
+    TARGET_RANLIB_FOR_BUILD := $(HOST_TOOL_PREFIX)ranlib
+    TARGET_EXEC_PREFIX_FOR_BUILD := $(HOST_TOOL_PREFIX)
+  else
+    TARGET_RUNNER_WRAPPER_DIR := $(BUILD_TOOLS)/target-runner
+    TARGET_RUNNER_TOOL_NAMES := gcc g++ c++ cpp gcc-ar gcc-nm gcc-ranlib \
+        addr2line ar as c++filt elfedit ld ld.bfd nm objcopy objdump ranlib \
+        readelf size strings strip
+    TARGET_RUNNER_COMPILER_TOOL_NAMES := gcc g++ c++ cpp
+    ifneq (,$(findstring mingw,$(HOST)))
+      # The hosted driver relocates its internal include directory to Z:/... under
+      # Wine.  Use its Unix spelling while target libraries are built so dependency
+      # files remain readable by the build machine's make.
+      TARGET_RUNNER_COMPILER_FLAGS = -fno-canonical-system-headers \
+          -isystem "$(PREFIX)/lib/gcc/$(TARGET)/$(GCC_DIR_VERSION)/include"
+    endif
+    TARGET_RUNNER_FLAGS = $(if $(filter $*,$(TARGET_RUNNER_COMPILER_TOOL_NAMES)),$(TARGET_RUNNER_COMPILER_FLAGS))
+    TARGET_RUNNER_WRAPPERS := $(patsubst %,$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-%,$(TARGET_RUNNER_TOOL_NAMES))
+    TARGET_CC_FOR_BUILD := $(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-gcc
+    TARGET_AR_FOR_BUILD := $(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ar
+    TARGET_RANLIB_FOR_BUILD := $(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ranlib
+    TARGET_CXX_FOR_BUILD := $(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-c++
+    export PATH := $(TARGET_RUNNER_WRAPPER_DIR):$(PATH)
+  endif
+  ifneq (,$(strip $(TARGET_EXEC_PREFIX_FOR_BUILD)))
+    TARGET_EXEC_WRAPPER_DIR := $(BUILD_TOOLS)/target-exec
+    TARGET_EXEC_TOOL_NAMES := ar as ld ld.bfd nm objcopy objdump ranlib strip
+    TARGET_EXEC_WRAPPERS := $(patsubst %,$(TARGET_EXEC_WRAPPER_DIR)/%,$(TARGET_EXEC_TOOL_NAMES))
+    TARGET_GCC_INCLUDE_FOR_BUILD = $(shell $(TARGET_CC_FOR_BUILD) -print-file-name=include 2>/dev/null)
+    TARGET_COMPILER_WRAPPER_DIR := $(BUILD_TOOLS)/target-compiler
+    TARGET_COMPILER_TOOL_NAMES := gcc g++ c++ cpp
+    TARGET_COMPILER_WRAPPERS := $(patsubst %,$(TARGET_COMPILER_WRAPPER_DIR)/$(TARGET)-%,$(TARGET_COMPILER_TOOL_NAMES))
+    TARGET_PREFIXED_EXEC_WRAPPERS := $(patsubst %,$(TARGET_COMPILER_WRAPPER_DIR)/$(TARGET)-%,$(TARGET_EXEC_TOOL_NAMES))
+    TARGET_CC_COMMAND_FOR_BUILD := $(TARGET_COMPILER_WRAPPER_DIR)/$(TARGET)-gcc
+    TARGET_CXX_COMMAND_FOR_BUILD := $(TARGET_COMPILER_WRAPPER_DIR)/$(TARGET)-g++
+    export PATH := $(TARGET_COMPILER_WRAPPER_DIR):$(PATH)
+  else
+    TARGET_CC_COMMAND_FOR_BUILD := $(TARGET_CC_FOR_BUILD)
+    TARGET_CXX_COMMAND_FOR_BUILD := $(TARGET_CXX_FOR_BUILD)
+  endif
 else
-TARGET_RUNNER_WRAPPER_DIR := $(BUILD_TOOLS)/target-runner
-TARGET_RUNNER_TOOL_NAMES := gcc g++ c++ cpp gcc-ar gcc-nm gcc-ranlib \
-	addr2line ar as c++filt elfedit ld ld.bfd nm objcopy objdump ranlib \
-	readelf size strings strip
-TARGET_RUNNER_COMPILER_TOOL_NAMES := gcc g++ c++ cpp
-ifneq (,$(findstring mingw,$(HOST)))
-# The hosted driver relocates its internal include directory to Z:/... under
-# Wine.  Use its Unix spelling while target libraries are built so dependency
-# files remain readable by the build machine's make.
-TARGET_RUNNER_COMPILER_FLAGS = -fno-canonical-system-headers \
-	-isystem "$(PREFIX)/lib/gcc/$(TARGET)/$(GCC_DIR_VERSION)/include"
-endif
-TARGET_RUNNER_FLAGS = $(if $(filter $*,$(TARGET_RUNNER_COMPILER_TOOL_NAMES)),$(TARGET_RUNNER_COMPILER_FLAGS))
-TARGET_RUNNER_WRAPPERS := $(patsubst %,$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-%,$(TARGET_RUNNER_TOOL_NAMES))
-TARGET_CC_FOR_BUILD := $(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-gcc
-TARGET_AR_FOR_BUILD := $(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ar
-TARGET_RANLIB_FOR_BUILD := $(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ranlib
-TARGET_CXX_FOR_BUILD := $(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-c++
-export PATH := $(TARGET_RUNNER_WRAPPER_DIR):$(PATH)
-endif
-ifneq (,$(strip $(TARGET_EXEC_PREFIX_FOR_BUILD)))
-TARGET_EXEC_WRAPPER_DIR := $(BUILD_TOOLS)/target-exec
-TARGET_EXEC_TOOL_NAMES := ar as ld ld.bfd nm objcopy objdump ranlib strip
-TARGET_EXEC_WRAPPERS := $(patsubst %,$(TARGET_EXEC_WRAPPER_DIR)/%,$(TARGET_EXEC_TOOL_NAMES))
-TARGET_GCC_INCLUDE_FOR_BUILD = $(shell $(TARGET_CC_FOR_BUILD) -print-file-name=include 2>/dev/null)
-TARGET_COMPILER_WRAPPER_DIR := $(BUILD_TOOLS)/target-compiler
-TARGET_COMPILER_TOOL_NAMES := gcc g++ c++ cpp
-TARGET_COMPILER_WRAPPERS := $(patsubst %,$(TARGET_COMPILER_WRAPPER_DIR)/$(TARGET)-%,$(TARGET_COMPILER_TOOL_NAMES))
-TARGET_PREFIXED_EXEC_WRAPPERS := $(patsubst %,$(TARGET_COMPILER_WRAPPER_DIR)/$(TARGET)-%,$(TARGET_EXEC_TOOL_NAMES))
-TARGET_CC_COMMAND_FOR_BUILD := $(TARGET_COMPILER_WRAPPER_DIR)/$(TARGET)-gcc
-TARGET_CXX_COMMAND_FOR_BUILD := $(TARGET_COMPILER_WRAPPER_DIR)/$(TARGET)-g++
-export PATH := $(TARGET_COMPILER_WRAPPER_DIR):$(PATH)
-else
-TARGET_CC_COMMAND_FOR_BUILD := $(TARGET_CC_FOR_BUILD)
-TARGET_CXX_COMMAND_FOR_BUILD := $(TARGET_CXX_FOR_BUILD)
-endif
-else
-TARGET_CC_FOR_BUILD ?= $(shell command -v $(TARGET)-gcc 2>/dev/null)
-TARGET_AR_FOR_BUILD := $(PREFIX)/bin/$(TARGET)-ar
-TARGET_RANLIB_FOR_BUILD := $(PREFIX)/bin/$(TARGET)-ranlib
+  TARGET_CC_FOR_BUILD ?= $(shell command -v $(TARGET)-gcc 2>/dev/null)
+  TARGET_AR_FOR_BUILD := $(PREFIX)/bin/$(TARGET)-ar
+  TARGET_RANLIB_FOR_BUILD := $(PREFIX)/bin/$(TARGET)-ranlib
 endif
 
 ifneq (,$(strip $(HOST_RUNNER_SETUP_PREREQ)))
@@ -729,11 +729,11 @@ clean-newlib:
 # on which the produced tools run.  PACKAGE_PLATFORM may be overridden for a
 # more user-facing platform label without changing the configured HOST.
 ifeq (,$(HOST))
-# short CPU-first cpu-os pair (x86_64-linux, arm64-darwin), stable across
-# distros unlike a full config triple; cross/hosted builds use $(HOST) below
-PACKAGE_PLATFORM ?= $(shell uname -m)-$(shell uname -s | tr '[:upper:]' '[:lower:]')
+  # short CPU-first cpu-os pair (x86_64-linux, arm64-darwin), stable across
+  # distros unlike a full config triple; cross/hosted builds use $(HOST) below
+  PACKAGE_PLATFORM ?= $(shell uname -m)-$(shell uname -s | tr '[:upper:]' '[:lower:]')
 else
-PACKAGE_PLATFORM ?= $(HOST)
+  PACKAGE_PLATFORM ?= $(HOST)
 endif
 PACKAGE_FORMAT ?= tar.xz
 PACKAGE_BASENAME ?= m68k-amigaos-gcc-$(PACKAGE_VERSION)-$(PACKAGE_PLATFORM)
@@ -945,20 +945,18 @@ $(BUILD)/binutils/_done: $(BUILD)/binutils/Makefile $(shell find 2>/dev/null $(P
 	$(L0)"make binutils ld"$(L1)$(LD_CROSS_MAKE_ENV) $(MAKE) $(LD_CROSS_MAKE_FLAGS) -C $(BUILD)/binutils all-ld $(L2)
 	$(L0)"install binutils"$(L1)$(MAKE) -C $(BUILD)/binutils install-strip-gas install-strip-binutils $(L2)
 	$(L0)"install binutils ld"$(L1)$(LD_CROSS_MAKE_ENV) $(MAKE) $(LD_CROSS_MAKE_FLAGS) -C $(BUILD)/binutils install-strip-ld $(L2)
-	@echo "done" >$@
+	echo "done" >$@
 
 # A hosted build finds the bootstrap's ar and ranlib by their prefixed names,
 # in the wrapper directory on PATH.
 $(BUILD)/binutils/Makefile: $(PROJECTS)/binutils/configure $(BINUTILS_PREREQUISITE_SOURCES) | $(PREFIX_STAMP) $(TARGET_PREFIXED_EXEC_WRAPPERS)
-	@mkdir -p $(BUILD)/binutils
+	mkdir -p $(BUILD)/binutils
 	$(L0)"configure binutils"$(L1) cd $(BUILD)/binutils && $(E) $(PROJECTS)/binutils/configure $(CONFIG_BINUTILS) $(L2)
 
 $(PROJECTS)/binutils/configure:
 	scripts/repos clone binutils 16
 
-# =================================================
 # gdb
-# =================================================
 
 .PHONY: gdb
 gdb: $(BUILD)/binutils/_gdb
@@ -969,11 +967,10 @@ $(BUILD)/binutils/_gdb: $(BUILD)/binutils/_done
 	$(L0)"make binutils gdb"$(L1)$(MAKE) -C $(BUILD)/binutils all-gdb $(L2)
 	$(L0)"install binutils gdb"$(L1)$(MAKE) -C $(BUILD)/binutils install-strip-gas install-strip-binutils install-strip-gdb $(L2)
 	$(L0)"install binutils ld"$(L1)$(LD_CROSS_MAKE_ENV) $(MAKE) $(LD_CROSS_MAKE_FLAGS) -C $(BUILD)/binutils install-strip-ld $(L2)
-	@echo "done" >$@
+	echo "done" >$@
 
-# =================================================
 # gprof
-# =================================================
+
 CONFIG_GPROF := --prefix=$(PREFIX) --target=$(TARGET) $(HOST_CONFIGURE) $(CONFIG_VERSION) --disable-werror
 
 .PHONY: gprof
@@ -982,10 +979,10 @@ gprof: $(BUILD)/binutils/_gprof
 $(BUILD)/binutils/_gprof: $(BUILD)/binutils/gprof/Makefile $(shell find 2>/dev/null $(PROJECTS)/binutils/gprof -type f)
 	$(L0)"make gprof"$(L1)$(MAKE) -C $(BUILD)/binutils/gprof all $(L2)
 	$(L0)"install gprof"$(L1)$(MAKE) -C $(BUILD)/binutils/gprof install $(L2)
-	@echo "done" >$@
+	echo "done" >$@
 
 $(BUILD)/binutils/gprof/Makefile: $(PROJECTS)/binutils/configure $(BUILD)/binutils/_done
-	@mkdir -p $(BUILD)/binutils/gprof
+	mkdir -p $(BUILD)/binutils/gprof
 	$(L0)"configure gprof"$(L1) cd $(BUILD)/binutils/gprof && $(E) $(PROJECTS)/binutils/gprof/configure $(CONFIG_GPROF) $(L2)
 
 # gcc
@@ -1011,7 +1008,7 @@ CONFIG_GCC += --disable-libstdcxx-filesystem-ts --enable-clocale=newlib
 CONFIG_GCC += --with-gcc-major-version-only
 
 ifneq ($(HOST),$(TARGET))
-CONFIG_GCC += --with-headers=$(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/
+  CONFIG_GCC += --with-headers=$(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/
 endif
 
 ifneq (,$(findstring mingw,$(HOST)))
@@ -1025,9 +1022,9 @@ CONFIG_GCC += --disable-canonical-system-headers --disable-libstdcxx-pch
 endif
 
 ifeq (,$(HOST))
-CONFIG_GCC += --with-stage1-ldflags="-dynamic-libgcc -dynamic-libstdc++" --with-boot-ldflags="-dynamic-libgcc -dynamic-libstdc++"
+  CONFIG_GCC += --with-stage1-ldflags="-dynamic-libgcc -dynamic-libstdc++" --with-boot-ldflags="-dynamic-libgcc -dynamic-libstdc++"
 else
-CONFIG_GCC += --disable-werror
+  CONFIG_GCC += --disable-werror
 endif
 ifneq (,$(findstring amigaos,$(HOST)))
 # AmigaOS cannot load shared objects: skip libcc1 (gdb's compile plugin).
@@ -1056,60 +1053,60 @@ GCC_HOST_TOOLS := AR="$(HOST_TOOL_PREFIX)ar" AS="$(HOST_TOOL_PREFIX)as" \
 	STRIP="$(HOST_TOOL_PREFIX)strip"
 endif
 ifneq (,$(HOST))
-GCC_BUILD_MAKE_FLAGS := CFLAGS_FOR_BUILD="$(BUILD_CFLAGS)" CXXFLAGS_FOR_BUILD="$(BUILD_CXXFLAGS)" LDFLAGS_FOR_BUILD="$(BUILD_LDFLAGS)"
-# GCC's EXTRA_BUILD_FLAGS overrides the host flags propagated through
-# BASE_FLAGS_TO_PASS when recursing into build-machine C++ libraries.  GCC 16
-# otherwise compiles build-libcpp with HOST CXXFLAGS (for example -mcrt=nix20)
-# even though it correctly selects CXX_FOR_BUILD as the compiler.
-GCC_BUILD_MAKE_FLAGS += EXTRA_BUILD_FLAGS='CFLAGS="$(BUILD_CFLAGS)" CXXFLAGS="$(BUILD_CXXFLAGS)" LDFLAGS="$(BUILD_LDFLAGS)"'
-GCC_FOR_TARGET_BUILD := $(TARGET_CC_COMMAND_FOR_BUILD)
-ifneq (,$(strip $(TARGET_RUNNER_WRAPPER_DIR)))
-# GCC's Canadian-cross top-level make defaults GCC_FOR_TARGET to the installed
-# target compiler.  It is not installed until install-gcc, so run the hosted
-# driver from GCC's build directory while all-gcc creates its specs instead.
-GCC_FOR_TARGET_BUILD := $(HOST_RUNNER) ./xgcc$(EXEEXT) -B./ \
-	-B$(PREFIX)/$(TARGET)/bin/ -isystem $(PREFIX)/$(TARGET)/include \
-	-isystem $(PREFIX)/$(TARGET)/sys-include -L$(BUILD)/gcc/ld
-endif
-ifneq (,$(strip $(GCC_FOR_TARGET_BUILD)))
-GCC_BUILD_MAKE_FLAGS += GCC_FOR_TARGET="$(GCC_FOR_TARGET_BUILD)"
-endif
-GCC_TARGET_PREREQ += $(TARGET_EXEC_WRAPPERS) $(TARGET_COMPILER_WRAPPERS) $(TARGET_PREFIXED_EXEC_WRAPPERS)
-ifneq (,$(strip $(GCC_FOR_TARGET_BUILD)))
-GCC_TARGET_MAKE_FLAGS += GCC_FOR_TARGET="$(GCC_FOR_TARGET_BUILD)" \
-	CC_FOR_TARGET="$(TARGET_CC_COMMAND_FOR_BUILD)" \
-	CXX_FOR_TARGET="$(TARGET_CXX_COMMAND_FOR_BUILD)" \
-	AR_FOR_TARGET="$(TARGET_AR_FOR_BUILD)" \
-	RANLIB_FOR_TARGET="$(TARGET_RANLIB_FOR_BUILD)"
-ifneq (,$(strip $(TARGET_RUNNER_WRAPPER_DIR)))
-# GCC discovers the remaining target tools by running the hosted compiler.
-# A Windows compiler prints CRLF-terminated Z:/ paths, which the Unix parent
-# make cannot execute.  Keep every directly invoked target tool behind the
-# HOST_RUNNER wrappers; use GCC's archive wrappers so LTO plugin handling is
-# retained.
-GCC_TARGET_CONFIGURE_ENV := \
-	AR_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ar" \
-	AS_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-as" \
-	LD_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ld" \
-	NM_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-nm" \
-	OBJCOPY_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-objcopy" \
-	OBJDUMP_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-objdump" \
-	RANLIB_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ranlib" \
-	READELF_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-readelf" \
-	STRIP_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-strip"
-GCC_TARGET_TOOL_ENV := \
-	AR_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-gcc-ar" \
-	AS_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-as" \
-	LD_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ld" \
-	NM_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-gcc-nm" \
-	OBJCOPY_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-objcopy" \
-	OBJDUMP_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-objdump" \
-	RANLIB_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-gcc-ranlib" \
-	READELF_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-readelf" \
-	STRIP_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-strip"
-GCC_TARGET_MAKE_FLAGS += $(GCC_TARGET_TOOL_ENV)
-endif
-endif
+  GCC_BUILD_MAKE_FLAGS := CFLAGS_FOR_BUILD="$(BUILD_CFLAGS)" CXXFLAGS_FOR_BUILD="$(BUILD_CXXFLAGS)" LDFLAGS_FOR_BUILD="$(BUILD_LDFLAGS)"
+  # GCC's EXTRA_BUILD_FLAGS overrides the host flags propagated through
+  # BASE_FLAGS_TO_PASS when recursing into build-machine C++ libraries.  GCC 16
+  # otherwise compiles build-libcpp with HOST CXXFLAGS (for example -mcrt=nix20)
+  # even though it correctly selects CXX_FOR_BUILD as the compiler.
+  GCC_BUILD_MAKE_FLAGS += EXTRA_BUILD_FLAGS='CFLAGS="$(BUILD_CFLAGS)" CXXFLAGS="$(BUILD_CXXFLAGS)" LDFLAGS="$(BUILD_LDFLAGS)"'
+  GCC_FOR_TARGET_BUILD := $(TARGET_CC_COMMAND_FOR_BUILD)
+  ifneq (,$(strip $(TARGET_RUNNER_WRAPPER_DIR)))
+    # GCC's Canadian-cross top-level make defaults GCC_FOR_TARGET to the installed
+    # target compiler.  It is not installed until install-gcc, so run the hosted
+    # driver from GCC's build directory while all-gcc creates its specs instead.
+    GCC_FOR_TARGET_BUILD := $(HOST_RUNNER) ./xgcc$(EXEEXT) -B./ \
+        -B$(PREFIX)/$(TARGET)/bin/ -isystem $(PREFIX)/$(TARGET)/include \
+        -isystem $(PREFIX)/$(TARGET)/sys-include -L$(BUILD)/gcc/ld
+  endif
+  ifneq (,$(strip $(GCC_FOR_TARGET_BUILD)))
+    GCC_BUILD_MAKE_FLAGS += GCC_FOR_TARGET="$(GCC_FOR_TARGET_BUILD)"
+  endif
+  GCC_TARGET_PREREQ += $(TARGET_EXEC_WRAPPERS) $(TARGET_COMPILER_WRAPPERS) $(TARGET_PREFIXED_EXEC_WRAPPERS)
+  ifneq (,$(strip $(GCC_FOR_TARGET_BUILD)))
+    GCC_TARGET_MAKE_FLAGS += GCC_FOR_TARGET="$(GCC_FOR_TARGET_BUILD)" \
+        CC_FOR_TARGET="$(TARGET_CC_COMMAND_FOR_BUILD)" \
+        CXX_FOR_TARGET="$(TARGET_CXX_COMMAND_FOR_BUILD)" \
+        AR_FOR_TARGET="$(TARGET_AR_FOR_BUILD)" \
+        RANLIB_FOR_TARGET="$(TARGET_RANLIB_FOR_BUILD)"
+    ifneq (,$(strip $(TARGET_RUNNER_WRAPPER_DIR)))
+      # GCC discovers the remaining target tools by running the hosted compiler.
+      # A Windows compiler prints CRLF-terminated Z:/ paths, which the Unix parent
+      # make cannot execute.  Keep every directly invoked target tool behind the
+      # HOST_RUNNER wrappers; use GCC's archive wrappers so LTO plugin handling is
+      # retained.
+      GCC_TARGET_CONFIGURE_ENV := \
+          AR_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ar" \
+          AS_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-as" \
+          LD_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ld" \
+          NM_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-nm" \
+          OBJCOPY_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-objcopy" \
+          OBJDUMP_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-objdump" \
+          RANLIB_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ranlib" \
+          READELF_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-readelf" \
+          STRIP_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-strip"
+      GCC_TARGET_TOOL_ENV := \
+          AR_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-gcc-ar" \
+          AS_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-as" \
+          LD_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-ld" \
+          NM_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-gcc-nm" \
+          OBJCOPY_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-objcopy" \
+          OBJDUMP_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-objdump" \
+          RANLIB_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-gcc-ranlib" \
+          READELF_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-readelf" \
+          STRIP_FOR_TARGET="$(TARGET_RUNNER_WRAPPER_DIR)/$(TARGET)-strip"
+      GCC_TARGET_MAKE_FLAGS += $(GCC_TARGET_TOOL_ENV)
+    endif
+  endif
 endif
 
 GCC_DIR := . gcc gcc/c gcc/c-family gcc/cp gcc/objc gcc/config/m68k libiberty libcpp libdecnumber
@@ -1131,57 +1128,57 @@ $(PROJECTS)/gcc/configure:
 	scripts/repos clone gcc 16
 
 ifneq (,$(strip $(TARGET_BUILD_TOOLS_PREREQ)))
-TARGET_BUILD_MACHINE := $(if $(strip $(BUILD_TRIPLET)),$(BUILD_TRIPLET),$(shell $(BUILD_CC) -dumpmachine 2>/dev/null))
-TARGET_BUILD_TOOL_PREFIX := $(TARGET_BUILD_MACHINE)-
-TARGET_BUILD_TOOLS_ENV := CC="$(BUILD_CC)" CXX="$(BUILD_CXX)" \
-	CC_FOR_BUILD="$(BUILD_CC)" CXX_FOR_BUILD="$(BUILD_CXX)" \
-	AR="$(TARGET_BUILD_TOOL_PREFIX)ar" AS="$(TARGET_BUILD_TOOL_PREFIX)as" \
-	LD="$(TARGET_BUILD_TOOL_PREFIX)ld" NM="$(TARGET_BUILD_TOOL_PREFIX)nm" \
-	OBJCOPY="$(TARGET_BUILD_TOOL_PREFIX)objcopy" OBJDUMP="$(TARGET_BUILD_TOOL_PREFIX)objdump" \
-	RANLIB="$(TARGET_BUILD_TOOL_PREFIX)ranlib" READELF="$(TARGET_BUILD_TOOL_PREFIX)readelf" \
-	STRIP="$(TARGET_BUILD_TOOL_PREFIX)strip" \
-	PATH="$(TARGET_BUILD_TOOLS_PREFIX)/bin:$(PATH)"
-TARGET_BUILD_BINUTILS_CONFIG := --prefix=$(TARGET_BUILD_TOOLS_PREFIX) \
-	--build=$(TARGET_BUILD_MACHINE) --host=$(TARGET_BUILD_MACHINE) \
-	--target=$(TARGET) --disable-werror --disable-nls --without-msgpack \
-	--disable-gdb --disable-gdbserver --enable-plugins
-# This gcc builds no target libraries, so it must not link libatomic:
-# the target libraries' configure link tests use it before there is one
-TARGET_BUILD_GCC_CONFIG := --prefix=$(TARGET_BUILD_TOOLS_PREFIX) \
-	--build=$(TARGET_BUILD_MACHINE) --host=$(TARGET_BUILD_MACHINE) \
-	--target=$(TARGET) --enable-languages=$(GCC_LANGUAGES) \
-	--enable-version-specific-runtime-libs --enable-lto \
-	--disable-bootstrap --disable-libssp --disable-nls --without-zstd \
-	--disable-shared --disable-werror --enable-threads=$(THREADS) \
-	--disable-libatomic \
-	--with-headers=$(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/ \
-	--with-build-time-tools=$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/bin \
-	--with-gmp=/usr --with-mpfr=/usr --with-mpc=/usr
+  TARGET_BUILD_MACHINE := $(if $(strip $(BUILD_TRIPLET)),$(BUILD_TRIPLET),$(shell $(BUILD_CC) -dumpmachine 2>/dev/null))
+  TARGET_BUILD_TOOL_PREFIX := $(TARGET_BUILD_MACHINE)-
+  TARGET_BUILD_TOOLS_ENV := CC="$(BUILD_CC)" CXX="$(BUILD_CXX)" \
+      CC_FOR_BUILD="$(BUILD_CC)" CXX_FOR_BUILD="$(BUILD_CXX)" \
+      AR="$(TARGET_BUILD_TOOL_PREFIX)ar" AS="$(TARGET_BUILD_TOOL_PREFIX)as" \
+      LD="$(TARGET_BUILD_TOOL_PREFIX)ld" NM="$(TARGET_BUILD_TOOL_PREFIX)nm" \
+      OBJCOPY="$(TARGET_BUILD_TOOL_PREFIX)objcopy" OBJDUMP="$(TARGET_BUILD_TOOL_PREFIX)objdump" \
+      RANLIB="$(TARGET_BUILD_TOOL_PREFIX)ranlib" READELF="$(TARGET_BUILD_TOOL_PREFIX)readelf" \
+      STRIP="$(TARGET_BUILD_TOOL_PREFIX)strip" \
+      PATH="$(TARGET_BUILD_TOOLS_PREFIX)/bin:$(PATH)"
+  TARGET_BUILD_BINUTILS_CONFIG := --prefix=$(TARGET_BUILD_TOOLS_PREFIX) \
+      --build=$(TARGET_BUILD_MACHINE) --host=$(TARGET_BUILD_MACHINE) \
+      --target=$(TARGET) --disable-werror --disable-nls --without-msgpack \
+      --disable-gdb --disable-gdbserver --enable-plugins
+  # This gcc builds no target libraries, so it must not link libatomic:
+  # the target libraries' configure link tests use it before there is one
+  TARGET_BUILD_GCC_CONFIG := --prefix=$(TARGET_BUILD_TOOLS_PREFIX) \
+      --build=$(TARGET_BUILD_MACHINE) --host=$(TARGET_BUILD_MACHINE) \
+      --target=$(TARGET) --enable-languages=$(GCC_LANGUAGES) \
+      --enable-version-specific-runtime-libs --enable-lto \
+      --disable-bootstrap --disable-libssp --disable-nls --without-zstd \
+      --disable-shared --disable-werror --enable-threads=$(THREADS) \
+      --disable-libatomic \
+      --with-headers=$(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/ \
+      --with-build-time-tools=$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/bin \
+      --with-gmp=/usr --with-mpfr=/usr --with-mpc=/usr
 
-$(TARGET_BUILD_TOOLS_PREREQ): $(TARGET_BUILD_TOOLS_BUILD)/gcc/_done
-	@touch $@
+  $(TARGET_BUILD_TOOLS_PREREQ): $(TARGET_BUILD_TOOLS_BUILD)/gcc/_done
+	touch $@
 
-$(TARGET_BUILD_TOOLS_BUILD)/binutils/_done: $(TARGET_BUILD_TOOLS_BUILD)/binutils/Makefile
+  $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done: $(TARGET_BUILD_TOOLS_BUILD)/binutils/Makefile
 	$(L0)"make build-to-target binutils"$(L1) $(TARGET_BUILD_TOOLS_ENV) $(MAKE) -C $(TARGET_BUILD_TOOLS_BUILD)/binutils all-gas all-binutils all-ld $(L2)
 	$(L0)"install build-to-target binutils"$(L1) $(TARGET_BUILD_TOOLS_ENV) $(MAKE) -C $(TARGET_BUILD_TOOLS_BUILD)/binutils install-gas install-binutils install-ld $(L2)
-	@touch $@
+	touch $@
 
-$(TARGET_BUILD_TOOLS_BUILD)/binutils/Makefile: $(BUILD)/build-tools-binutils.configure $(PROJECTS)/binutils/configure $(BINUTILS_PREREQUISITE_SOURCES)
+  $(TARGET_BUILD_TOOLS_BUILD)/binutils/Makefile: $(BUILD)/build-tools-binutils.configure $(PROJECTS)/binutils/configure $(BINUTILS_PREREQUISITE_SOURCES)
 	mkdir -p $(@D)
 	$(L0)"configure build-to-target binutils"$(L1) cd $(@D) && $(TARGET_BUILD_BINUTILS_CONFIGURE) $(L2)
 
-$(TARGET_BUILD_TOOLS_BUILD)/gcc/_done: $(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
+  $(TARGET_BUILD_TOOLS_BUILD)/gcc/_done: $(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
 	$(L0)"make build-to-target gcc"$(L1) $(TARGET_BUILD_TOOLS_ENV) $(MAKE) -C $(TARGET_BUILD_TOOLS_BUILD)/gcc all-gcc $(L2)
 	$(L0)"install build-to-target gcc"$(L1) $(TARGET_BUILD_TOOLS_ENV) $(MAKE) -C $(TARGET_BUILD_TOOLS_BUILD)/gcc install-gcc $(L2)
-	@if [ -d "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/sys-include" ] && [ ! -L "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/sys-include" ]; then \
+	if [ -d "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/sys-include" ] && [ ! -L "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/sys-include" ]; then \
 		mv "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/sys-include" "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/bootstrap-sys-include"; \
 	fi
-	@for dir in include sys-include ndk-include ndk13-include libnix ixemul clib2; do \
+	for dir in include sys-include ndk-include ndk13-include libnix ixemul clib2; do \
 		ln -sfn "$(PREFIX)/$(TARGET)/$$dir" "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/$$dir"; \
 	done
-	@touch $@
+	touch $@
 
-$(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile: $(BUILD)/build-tools-gcc.configure $(PROJECTS)/gcc/configure $(PROJECTS)/newlib-cygwin/newlib/configure $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
+  $(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile: $(BUILD)/build-tools-gcc.configure $(PROJECTS)/gcc/configure $(PROJECTS)/newlib-cygwin/newlib/configure $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
 	mkdir -p $(@D)
 	$(L0)"configure build-to-target gcc"$(L1) cd $(@D) && $(TARGET_BUILD_GCC_CONFIGURE) $(L2)
 endif
@@ -1220,7 +1217,7 @@ FD2PRAGMA_TARGET_CFLAGS := -DFD2PRAGMA_READARGS
 endif
 
 ifneq (,$(HOST))
-FD2PRAGMA_BUILD_PREREQ := $(BUILD_TOOLS)/fd2pragma/_done
+  FD2PRAGMA_BUILD_PREREQ := $(BUILD_TOOLS)/fd2pragma/_done
 endif
 
 .PHONY: fd2pragma
@@ -1326,18 +1323,18 @@ VASM := $(patsubst %,$(PREFIX)/bin/%$(EXEEXT), $(VASM_CMD))
 VASM_OUTFMTS := -DOUTAOUT -DOUTBIN -DOUTELF -DOUTGST -DOUTHANS -DOUTHUNK -DOUTIHEX -DOUTO65 -DOUTPAP -DOUTSREC -DOUTTOS -DOUTVOBJ -DOUTWOZ -DOUTXFIL
 
 ifneq (,$(findstring amigaos,$(HOST)))
-VASM_TARGET_MAKEFILE := Makefile.68k
-VASM_TARGET_MAKE_ARGS := CC="$(CC)" LD="$(CC)" CCOUT="-o " CFLAGS="-c -O2 $(HOST_CPU_FLAGS) $(HOST_CRT_FLAGS) -DAMIGA $(VASM_OUTFMTS)" LDFLAGS="-lm $(LDFLAGS)" TARGET= TARGETEXTENSION=$(EXEEXT)
+  VASM_TARGET_MAKEFILE := Makefile.68k
+  VASM_TARGET_MAKE_ARGS := CC="$(CC)" LD="$(CC)" CCOUT="-o " CFLAGS="-c -O2 $(HOST_CPU_FLAGS) $(HOST_CRT_FLAGS) -DAMIGA $(VASM_OUTFMTS)" LDFLAGS="-lm $(LDFLAGS)" TARGET= TARGETEXTENSION=$(EXEEXT)
 else ifneq (,$(HOST))
-VASM_TARGET_MAKEFILE := Makefile
-VASM_TARGET_MAKE_ARGS := CC="$(CC)" LD="$(CC)"
+  VASM_TARGET_MAKEFILE := Makefile
+  VASM_TARGET_MAKE_ARGS := CC="$(CC)" LD="$(CC)"
 else
-VASM_TARGET_MAKEFILE := Makefile
-VASM_TARGET_MAKE_ARGS :=
+  VASM_TARGET_MAKEFILE := Makefile
+  VASM_TARGET_MAKE_ARGS :=
 endif
 
 ifneq (,$(HOST))
-VASM_BUILD_PREREQ := $(BUILD_TOOLS)/vasm/_done
+  VASM_BUILD_PREREQ := $(BUILD_TOOLS)/vasm/_done
 endif
 
 .PHONY: vasm
@@ -1420,11 +1417,11 @@ $(PROJECTS)/vlink/Makefile:
 # parses some options differently
 LHA := $(PREFIX)/bin/lha$(EXEEXT)
 ifeq (,$(HOST))
-LHA_PREREQ := $(LHA)
-LHA_FOR_BUILD ?= $(LHA)
+  LHA_PREREQ := $(LHA)
+  LHA_FOR_BUILD ?= $(LHA)
 else
-LHA_PREREQ :=
-LHA_FOR_BUILD ?= $(shell command -v lha 2>/dev/null)
+  LHA_PREREQ :=
+  LHA_FOR_BUILD ?= $(shell command -v lha 2>/dev/null)
 endif
 FD2SFD_FOR_BUILD ?= $(PREFIX)/bin/fd2sfd
 SFDC_FOR_BUILD ?= $(PREFIX)/bin/sfdc
@@ -1817,10 +1814,10 @@ NEWLIB_CXXFLAGS ?= $(NEWLIB_CFLAGS) -fno-exceptions -fno-rtti
 
 NEWLIB_CONFIG := CC=$(TARGET)-gcc CXX=$(TARGET)-g++
 ifneq (,$(HOST))
-# A Canadian-cross build inherits HOST binutils from the environment.  Newlib
-# contains TARGET objects, so its archives must instead be created and indexed
-# by the newly built TARGET tools running through the appropriate runner.
-NEWLIB_CONFIG += AR=$(TARGET_AR_FOR_BUILD) RANLIB=$(TARGET_RANLIB_FOR_BUILD)
+  # A Canadian-cross build inherits HOST binutils from the environment.  Newlib
+  # contains TARGET objects, so its archives must instead be created and indexed
+  # by the newly built TARGET tools running through the appropriate runner.
+  NEWLIB_CONFIG += AR=$(TARGET_AR_FOR_BUILD) RANLIB=$(TARGET_RANLIB_FOR_BUILD)
 endif
 NEWLIB_FILES = $(shell find 2>/dev/null $(PROJECTS)/newlib-cygwin/newlib -type f)
 
@@ -1831,9 +1828,9 @@ $(BUILD)/newlib/_done: $(BUILD)/newlib/newlib/libc.a
 	@echo "done" >$@
 
 ifeq (,$(HOST))
-NEWLIB_BINUTILS_PREREQ := $(BUILD)/binutils/_gdb
+  NEWLIB_BINUTILS_PREREQ := $(BUILD)/binutils/_gdb
 else
-NEWLIB_BINUTILS_PREREQ := $(BUILD)/binutils/_done
+  NEWLIB_BINUTILS_PREREQ := $(BUILD)/binutils/_done
 endif
 
 $(BUILD)/newlib/newlib/libc.a: $(BUILD)/newlib/newlib/Makefile $(BUILD)/newlib/_headers $(NEWLIB_BINUTILS_PREREQ) $(NEWLIB_FILES)
