@@ -155,7 +155,7 @@ for t in $failed; do
 		error=$(build_error "$t")
 		echo "UNRESOLVED: $t (build failed${error:+: $error})"
 		n_unresolved=$((n_unresolved + 1))
-	elif echo "$timed_out" | grep -qx "$t"; then
+	elif grep -qx "$t" <<<"$timed_out"; then
 		echo "FAIL: $t (timed out after ${LIBC_TEST_TIMEOUT:-120} s)"
 		n_failed=$((n_failed + 1))
 	elif [[ " $xfail " == *" $t "* ]] && grep -q "/$group/$t\.exe \[status 1\]$" "$report"; then
@@ -167,7 +167,7 @@ for t in $failed; do
 	fi
 done
 for t in $xfail; do
-	if ! echo "$failed" | grep -qx "$t"; then
+	if ! grep -qx "$t" <<<"$failed"; then
 		echo "XPASS: $t"
 		n_xpass=$((n_xpass + 1))
 	fi
