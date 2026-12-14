@@ -1830,12 +1830,12 @@ ixemul:	$(BUILD)/ixemul/_done
 # ixemul.library and ixnet.library come in an archive for each CPU, of
 # which the 68000 ones are installed, in ixemul/libs, and the 68020 FPU
 # ones, in ixemul/libs-020fpu, for the testsuite's -mcrt=ixemul boards.
-# ranlib: the libc.a files of 80.1 shipped with a stale symbol index that
-# missed poll.o, so poll() did not link.
 #
 # patches/ixemul has the .diff files that scripts/sdk-patch applies to the
 # SDK's headers before they are installed:
 # - <machine/ansi.h> makes wchar_t int, while GCC's <stddef.h> has long.
+#   ixemul's sources use GCC's type since 80.3's pre-release: an SDK built
+#   from them won't need this.
 # The SDK's own <stddef.h>, <stdarg.h>, <float.h>, <varargs.h> and <math-68881.h> are removed,
 # so that GCC's are used: its <stdarg.h> broke variadic functions that GCC inlines, and its
 # <float.h> gave long double 53 bits.
@@ -1850,7 +1850,6 @@ $(BUILD)/ixemul/_done: $(IXEMUL_ARCHIVES) $(IXEMUL_HEADERS) scripts/sdk-patch $(
 	$(L0)"unpack ixemul.library"$(L1) cd $(BUILD)/ixemul && $(LHA_FOR_BUILD) xf $(DOWNLOAD)/$(ixemul-000_ARCHIVE) && $(LHA_FOR_BUILD) xf $(DOWNLOAD)/$(ixemul-020fpu_ARCHIVE) $(L2)
 	scripts/sdk-patch $(BUILD)/ixemul/sdk/include $(filter %.diff,$(IXEMUL_HEADERS))
 	$(L0)"install ixemul-sdk"$(L1) rsync -a --no-group --delete $(BUILD)/ixemul/sdk/ $(PREFIX)/$(TARGET)/ixemul/ $(L2)
-	$(TARGET_RANLIB_FOR_BUILD) $(PREFIX)/$(TARGET)/ixemul/lib/libc.a $(PREFIX)/$(TARGET)/ixemul/lib/libc_p.a $(PREFIX)/$(TARGET)/ixemul/lib/libb/libc.a $(PREFIX)/$(TARGET)/ixemul/lib/libb32/libm020/libc.a
 	rm -f $(addprefix $(PREFIX)/$(TARGET)/ixemul/include/,$(IXEMUL_COMPILER_HEADERS))
 	mkdir -p $(PREFIX)/$(TARGET)/ixemul/libs
 	cp $(BUILD)/ixemul/Sys/libs/ixemul000.library $(PREFIX)/$(TARGET)/ixemul/libs/ixemul.library
