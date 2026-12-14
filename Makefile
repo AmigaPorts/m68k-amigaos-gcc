@@ -2340,6 +2340,7 @@ check-gcc-rust: $(BOARD_PREREQ)
 CHECK_EXAMPLES := \
 	check-examples-debugging \
 	check-examples-library \
+	check-examples-networking \
 	check-examples-pthreads \
 	check-examples-wbstartup
 ifeq ($(THREADS),amigaos)
