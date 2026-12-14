@@ -118,7 +118,7 @@ ls -l *-nix20 *-nix13 *-library *-newlib *-clib2 *-ixemul
 | `popen()`, `system()` | yes | yes | yes | yes |
 | `posix_spawn()`, `waitpid()` | yes | yes | `waitpid()` only | no |
 | `fork()` | no | no | `vfork()` only | no |
-| sockets | `-lsocket` | no | `ixnet.library` | `-lnet` |
+| sockets (see [Sockets](#sockets)) | `-lsocket` | no | `ixnet.library` | `-lnet` |
 | locale | `locale.library` | "C" | "C" | `locale.library` |
 | time zone | none: the clock is UTC | `locale.library`'s, or `TZ`[^tz] | `TZ` | `locale.library`'s |
 | wide characters | no | yes | no | yes |
@@ -392,3 +392,44 @@ is true only for consoles. newlib's `isatty()` is true for file descriptors
 0, 1 and 2 whatever they are, and libnix's returns 2 instead of 1. With
 `-mcrt=nix13`, `fstat()` reports files and directories as `S_IFLNK`, and
 consoles as `S_IFDIR`.
+
+## Sockets
+
+The socket functions, and the name and address conversions, call
+`bsdsocket.library`, which the TCP/IP stack provides: AmiNetXDuo, Roadshow,
+AmiTCP or Miami. AmiNetXDuo's is a library on disk: opening it starts the
+stack, with only the loopback interface until a network interface is added,
+so it opens and converts addresses while the network is down. With the
+other stacks, the library exists only while the stack runs.
+
+| | libnix | newlib | ixemul | clib2 |
+|---|---|---|---|---|
+| link with | `-lsocket` | no sockets | nothing: `ixnet.library` | `-lnet` |
+| sockets are file descriptors | yes | | yes | yes |
+| `select()` | yes | | yes | yes |
+| `poll()` | yes | | yes | no |
+| `inet_aton()`, `inet_addr()` | yes | yes | yes | yes |
+| `inet_pton()`, `inet_ntop()` | from the stack[^bsdv4] | no | yes | no |
+| `getaddrinfo()`, `getnameinfo()` | from the stack[^bsdv4] | no | no[^ixgai] | no |
+
+[^bsdv4]: calls of `bsdsocket.library` that AmiNetXDuo and Roadshow have, and AmiTCP 3 and Miami don't: with those stacks, `inet_pton()` and `inet_ntop()` fail with `ENOSYS`, and `getaddrinfo()` and `getnameinfo()` return `EAI_SYSTEM`.
+[^ixgai]: `<netdb.h>` declares them, but ixemul's libraries don't have them.
+
+libnix and clib2 open the library at startup. Without a stack, a libnix
+program runs and its calls fail; a clib2 program doesn't start.
+
+With sockets as file descriptors, `read()`, `write()` and `close()` work on
+them. A program can also call `bsdsocket.library` directly, through
+`<proto/bsdsocket.h>`, with any runtime, newlib included. Then a socket is
+not a file descriptor: it is closed with
+`CloseSocket()`, and read and written with `recv()` and `send()`. The
+program opens the library itself, and gets `errno` through
+`SocketBaseTags()`. Each task that opens it gets a base of its own: see
+[Library bases that aren't global
+variables](libraries.md#library-bases-that-arent-global-variables).
+
+IPv6 goes through the same calls, with `AF_INET6`, and only AmiNetXDuo has
+it. The network headers of libnix and newlib, from the Roadshow SDK, define
+`AF_INET6` as 23, and AmiNetXDuo takes 28; those of ixemul and clib2 don't
+define it. A program for AmiNetXDuo's IPv6 puts the `include` directory of
+its `Developer` drawer before the toolchain's headers.
