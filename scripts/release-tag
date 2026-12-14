@@ -36,6 +36,15 @@ projects=${PROJECTS:-$here/projects}
 
 die() { echo "release-tag: $*" >&2; exit 1; }
 
+# The repository and branch that module $1's AmigaPorts repository mirrors
+# by hand, if any: the release stops while a mirror differs from it.  A
+# function, since macOS's /bin/bash 3.2 has no associative arrays.
+mirror_of() {
+	case $1 in
+	ixemul) echo "https://github.com/jjodevbase/ixemul main" ;;
+	esac
+}
+
 if [ -z "$tag" ] || [ -z "$notes" ]; then die "usage: release-tag TAG NOTES [--confirm]"; fi
 [ -z "$confirm" ] || [ "$confirm" = --confirm ] || die "unknown option: $confirm"
 [ -s "$notes" ] || die "$notes: missing or empty"
@@ -71,8 +80,30 @@ local_tag() {
 		die "$1: tag $2 does not name a commit"
 }
 
+# The commit at the head of branch $2 in repository $1, or nothing if there
+# is no such branch.
+remote_head() {
+	git ls-remote "$1" "refs/heads/$2" | cut -f1
+}
+
+# Stops unless every mirror is at the same commit as the branch it mirrors.
+check_mirrors() {
+	local name url branch mirrored up_url up_branch sha up_sha
+	while read -r name url branch _; do
+		case $name in ''|'#'*) continue ;; esac
+		mirrored=$(mirror_of "$name")
+		[ -n "$mirrored" ] || continue
+		read -r up_url up_branch <<< "$mirrored"
+		sha=$(remote_head "$url" "$branch") || die "cannot list the branches of $url"
+		up_sha=$(remote_head "$up_url" "$up_branch") || die "cannot list the branches of $up_url"
+		[ -n "$up_sha" ] && [ "$sha" = "$up_sha" ] ||
+			die "$name: $branch of $url is at ${sha:-nothing}, but $up_branch of $up_url is at ${up_sha:-nothing}: update the mirror first"
+	done < "$here/default-repos"
+}
+
 top_old=$(remote_tag "$top_url" "$tag") || exit 1
 [ -z "$top_old" ] || die "$tag already exists in $top_url"
+check_mirrors
 
 # Resolve every commit before tagging anything, so that a missing checkout,
 # an unreachable remote or a conflicting tag stops the release before it
