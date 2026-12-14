@@ -50,6 +50,13 @@ It tags the remote branch heads, not the local checkouts. So test what is
 on the branches, and do not merge anything between the test and the
 tagging.
 
+AmigaPorts/ixemul's `main` mirrors [jjodevbase/ixemul](https://github.com/jjodevbase/ixemul)'s
+`main`, and nothing updates it automatically. `release-tag` stops while the two
+differ; update the mirror from a checkout of JJ's repository:
+```
+git push git@github.com:AmigaPorts/ixemul.git origin/main:refs/heads/main
+```
+
 ## What CI does with the tag
 
 Pushing the tag starts the release build, which tests and publishes it:
