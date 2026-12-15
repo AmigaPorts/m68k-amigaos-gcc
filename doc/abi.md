@@ -28,6 +28,13 @@ and compares them.
 | larger structures | memory: the caller passes its address in a1 |
 | `float` and `double` | fp0 with `-m68881`; d0, or d0 and d1, without |
 
+`-mfp-ret-also-in-d0` makes a function compiled with `-m68881` return a
+`float` in d0 and a `double` in d0 and d1 as well as in fp0. Callers built
+without an FPU read them there, and so did those built by GCC 2.95, which
+returned them in d0 on AmigaOS even with an FPU. Calls still read fp0, so
+only the functions others call need the option, such as those of a shared
+library with an FPU build, such as ixemul.library.
+
 Other compilers return the larger structures differently, so a function
 that returns one links only with callers built by this compiler:
 
