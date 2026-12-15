@@ -20,10 +20,34 @@ enum { ARG_HOST, ARG_PORT, ARG_COUNT };
 
 // Prints what failed and the stack's error code; returns the shell's
 // failure code.
-static int fail(const char *what)
+static int fail(const char *what, LONG error)
 {
-    printf("echoclient: %s failed, error %ld\n", what, (long)Errno());
+    printf("echoclient: %s failed, error %ld\n", what, (long)error);
     return RETURN_FAIL;
+}
+
+// Closes s after a failure, keeping the error code of the call that failed:
+// CloseSocket() may change Errno().
+static int close_and_fail(LONG s, const char *what)
+{
+    const LONG error = Errno();
+
+    CloseSocket(s);
+    return fail(what, error);
+}
+
+// Sends all len bytes of buf: send() may send fewer than asked.
+static bool send_all(LONG s, const char *buf, LONG len)
+{
+    while (len > 0) {
+        const LONG n = send(s, (APTR)buf, len, 0);
+        if (n <= 0) {
+            return false;
+        }
+        buf += n;
+        len -= n;
+    }
+    return true;
 }
 
 // Fills *sa with host's address and port. gethostbyname() takes a name, or a
@@ -48,27 +72,33 @@ static int echo(const struct sockaddr_in *sa)
     const LONG s = socket(AF_INET, SOCK_STREAM, 0);
 
     if (s < 0) {
-        return fail("socket()");
+        return fail("socket()", Errno());
     }
     if (connect(s, (struct sockaddr *)sa, sizeof *sa) < 0) {
-        CloseSocket(s);
-        return fail("connect()");
+        return close_and_fail(s, "connect()");
     }
 
     const char line[] = "Hello from echoclient!\n";
-    send(s, (APTR)line, sizeof line - 1, 0);
+    if (!send_all(s, line, sizeof line - 1)) {
+        return close_and_fail(s, "send()");
+    }
 
     // Done sending: the server sees the end of the stream, and closes.
-    shutdown(s, SHUT_WR);
+    if (shutdown(s, SHUT_WR) < 0) {
+        return close_and_fail(s, "shutdown()");
+    }
 
     char buf[256];
     LONG n;
     while ((n = recv(s, buf, sizeof buf, 0)) > 0) {
         fwrite(buf, 1, n, stdout);
     }
+    if (n < 0) {
+        return close_and_fail(s, "recv()");
+    }
 
     CloseSocket(s);
-    return n < 0 ? fail("recv()") : RETURN_OK;
+    return RETURN_OK;
 }
 
 int main(void)
