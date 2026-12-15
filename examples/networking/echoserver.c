@@ -24,10 +24,36 @@ enum { ARG_HOST, ARG_PORT, ARG_COUNT };
 // At most this many clients at once; more are refused.
 enum { MAX_CLIENTS = 16 };
 
-static int fail(const char *what)
+// Prints what failed and the stack's error code; returns the shell's
+// failure code.
+static int fail(const char *what, LONG error)
 {
-    printf("echoserver: %s failed, error %ld\n", what, (long)Errno());
+    printf("echoserver: %s failed, error %ld\n", what, (long)error);
     return RETURN_FAIL;
+}
+
+// Closes s after a failure, keeping the error code of the call that failed:
+// CloseSocket() may change Errno().
+static int close_and_fail(LONG s, const char *what)
+{
+    const LONG error = Errno();
+
+    CloseSocket(s);
+    return fail(what, error);
+}
+
+// Sends all len bytes of buf: send() may send fewer than asked.
+static bool send_all(LONG s, const char *buf, LONG len)
+{
+    while (len > 0) {
+        const LONG n = send(s, (APTR)buf, len, 0);
+        if (n <= 0) {
+            return false;
+        }
+        buf += n;
+        len -= n;
+    }
+    return true;
 }
 
 static bool address(const char *host, long port, struct sockaddr_in *sa)
@@ -45,25 +71,34 @@ static bool address(const char *host, long port, struct sockaddr_in *sa)
     return true;
 }
 
+// A socket listening on sa, or -1 after printing what failed.
 static LONG listener(const struct sockaddr_in *sa)
 {
     const LONG s = socket(AF_INET, SOCK_STREAM, 0);
 
     if (s < 0) {
+        fail("socket()", Errno());
         return -1;
     }
 
     const LONG on = 1;
     setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (APTR)&on, sizeof on);
-    if (bind(s, (struct sockaddr *)sa, sizeof *sa) < 0 || listen(s, 5) < 0) {
-        CloseSocket(s);
+    if (bind(s, (struct sockaddr *)sa, sizeof *sa) < 0) {
+        close_and_fail(s, "bind()");
+        return -1;
+    }
+    if (listen(s, 5) < 0) {
+        close_and_fail(s, "listen()");
         return -1;
     }
 
     // With port 0 the stack picks one: tell the clients which.
     struct sockaddr_in local;
     socklen_t len = sizeof local;
-    getsockname(s, (struct sockaddr *)&local, &len);
+    if (getsockname(s, (struct sockaddr *)&local, &len) < 0) {
+        close_and_fail(s, "getsockname()");
+        return -1;
+    }
     printf("listening on %s port %u\n", Inet_NtoA(local.sin_addr.s_addr), ntohs(local.sin_port));
     fflush(stdout);
     return s;
@@ -92,7 +127,7 @@ static int serve(LONG ls)
         // In: the signals to wait for as well. Out: those that came.
         ULONG signals = SIGBREAKF_CTRL_C;
         if (WaitSelect(nfds, &readable, nullptr, nullptr, nullptr, &signals) < 0) {
-            rc = fail("WaitSelect()");
+            rc = fail("WaitSelect()", Errno());
             break;
         }
         if (signals & SIGBREAKF_CTRL_C) {
@@ -109,16 +144,17 @@ static int serve(LONG ls)
             }
         }
 
-        // Echo what each readable client sent; close those that are done.
+        // Echo what each readable client sent; close those that are done or
+        // failed. The sends block: a client that doesn't read its echo
+        // stalls the others once the socket's buffer is full, which a
+        // server for untrusted clients would avoid with non-blocking sockets.
         for (int i = 0; i < count; i++) {
             if (!FD_ISSET(clients[i], &readable)) {
                 continue;
             }
             char buf[256];
             const LONG n = recv(clients[i], buf, sizeof buf, 0);
-            if (n > 0) {
-                send(clients[i], buf, n, 0);
-            } else {
+            if (n <= 0 || !send_all(clients[i], buf, n)) {
                 CloseSocket(clients[i]);
                 clients[i--] = clients[--count];
             }
@@ -159,7 +195,7 @@ int main(void)
     } else {
         const LONG ls = listener(&sa);
         if (ls < 0) {
-            rc = fail("bind() or listen()");
+            rc = RETURN_FAIL;
         } else {
             rc = serve(ls);
             CloseSocket(ls);
