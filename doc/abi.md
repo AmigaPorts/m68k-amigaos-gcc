@@ -128,25 +128,27 @@ with `exg`.
 
 ## Mixing conventions
 
-The caller and the function have to agree, so every caller must see the
-function's own prototype: a call through a prototype without `__regargs`
-passes the arguments on the stack, where a register function doesn't look
-for them, and the function reads garbage from its registers. The compiler
-warns when a pointer
-to a function is converted to a pointer to a function with another
-convention:
+The caller and the function have to use the same convention, so every caller
+must see the function's own prototype. If the prototype lacks `__regargs`, for
+example, the caller passes the arguments on the stack, while the function
+reads them from registers. The compiler warns when a pointer to a function is
+converted to a pointer to a function with another convention:
 
 ```
 warning: conversion between pointers to functions with different calling conventions [-Wcallconv-mismatch]
 ```
 
+Compile all objects and static libraries of a program with the same release of
+the toolchain. The internal functions that the compiler calls, such as
+libgcc's for a 32-bit division on the 68000, and their conventions can change
+in each release.
+
 ### Functions with both conventions
 
-With `-mregparm-stack-entry`, a library compiled with register arguments
-also works for programs that pass them on the stack, as with SAS/C's
-`PARAMETERS=BOTH`. Every public function that takes arguments in registers
-gets a second entry point, which loads them from the stack and continues
-into the function:
+`-mregparm-stack-entry` is for a library with register arguments that
+programs with stack arguments also use. It works like SAS/C's
+`PARAMETERS=BOTH`: every public function with register arguments gets a
+second entry point, which loads the registers from the stack:
 
 ```c
 long sum(long a, long b, long *p) { return a + b + *p; }
@@ -161,43 +163,46 @@ _sum:                           ; arguments on the stack
 	rts
 ```
 
-The function is there only once, and calls in registers cost nothing extra.
-The option goes with `-mregparm`, `-msasregparm` or `__regargs`, which still
-choose the registers.
+Calls with register arguments don't get slower. The registers are those of
+`-mregparm`, `-msasregparm` or `__regargs`, one of which is needed as well.
 
-Callers reach the entry point that fits them by its name:
+The two entry points have different names:
 
 | caller compiled with | calls |
 |---|---|
 | no register arguments | `_sum` |
-| the same register arguments and `-mmangle-regparm` | `@sum`; a function whose registers differ from SAS/C's is named after them instead, such as `_d0d1a0@three` |
+| the same register arguments and `-mmangle-regparm` | `@sum`, or a name with the registers, such as `_d0d1a0@three`, if they aren't those that SAS/C uses |
 
-**Register callers need `-mmangle-regparm`** or `-mregparm-stack-entry`
-themselves. Without it they call `_sum` too, with their arguments in
-registers, and the function reads garbage from the stack. With it, calls
-through a declaration without a prototype, such as `long sum()` before C23,
-pass their arguments on the stack and call `_sum`.
+**Callers with register arguments need `-mmangle-regparm`** or
+`-mregparm-stack-entry`. Without either, they also call `_sum`, which looks
+for the arguments on the stack. With one of them, only calls without a
+prototype, such as after `long sum();` before C23, use the stack and `_sum`.
 
-A pointer to a function has the convention of the code that takes its
-address. A callback for code that calls it with stack arguments, such as
-the comparison function of `qsort()`, still needs `__stdargs`.
+**Pointers** to a function follow the convention of the code that takes its
+address:
 
-These functions have no stack entry, and the compiler warns about them:
+- A callback for code that uses stack arguments, such as the comparison
+  function of `qsort()`, still needs `__stdargs`.
+- Virtual functions in C++ are called through pointers in the class's
+  vtable. So all code that calls them needs the convention of the class.
+- `&sum` has a different value in each kind of code: don't compare them.
 
-- a function with an argument in a register that functions preserve, such
-  as d2 with `-mregparm=3`;
-- a `__saveallregs` function, unless the declaration names the registers of
-  all its register arguments;
-- an `__interrupt` function.
+The compiler warns about functions that can't have a stack entry:
 
-The option doesn't work with `-flto`, `-mrtd` or `-mshort`. Programs compiled
-with `-flto` can link with a library that has stack entries.
+- those with an argument in a register that functions must preserve, such as
+  d2 with `-mregparm=3`;
+- `__saveallregs` functions, unless the declaration names the registers of
+  all register arguments;
+- `__interrupt` functions.
+
+The option can't be combined with `-flto`, `-mrtd` or `-mshort`. But programs
+compiled with `-flto` can use a library compiled with this option.
 
 ### main() with -mregparm
 
-The startup code of every runtime calls `main()` with its arguments on the
-stack, so with `-mregparm` `main()` reads `argc` and `argv` from registers
-that hold something else. Declare it with `__stdargs`, or compile it with
+The startup code of every runtime passes the arguments of `main()` on the
+stack. With `-mregparm`, `main()` would read `argc` and `argv` from registers
+instead. Declare it with `__stdargs`, or compile it with
 `-mregparm-stack-entry`:
 
 ```c
@@ -212,13 +217,14 @@ arguments where SAS/C's `__regargs` functions do, and gives them SAS/C's
 Integer, pointer, `char`, `short` and, with an FPU, `double` arguments
 match, in registers and on the stack. They don't match for:
 
-- functions without arguments: SAS/C calls them `@name` and gcc `_name`;
+- functions without arguments that gcc calls: it calls `_name`, but SAS/C
+  defines `@name`;
 - arguments in named registers, which the two compilers name differently;
 - structures passed or returned by value.
 
-With `-mregparm-stack-entry`, SAS/C code can also call gcc's functions with
-arguments in named registers, and those with register arguments from code
-compiled with `PARAMETERS=STACK`.
+With `-mregparm-stack-entry`, SAS/C code can also call gcc functions with
+arguments in named registers. And SAS/C code compiled with `PARAMETERS=STACK`
+can call gcc functions with register arguments.
 
 Two linker issues also get in the way. SAS/C's default `code=near` calls
 with `bsr.w`, which can't reach gcc's functions in another hunk: build the
