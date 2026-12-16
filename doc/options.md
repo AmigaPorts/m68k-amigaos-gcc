@@ -76,13 +76,14 @@ them in registers instead:
 | `-mregparm` | up to two integers in d0/d1, two pointers in a0/a1 and, with an FPU, two floating point values in fp0/fp1 |
 | `-mregparm=N` | up to N of each kind |
 | `-msasregparm` | the same registers as SAS/C's `__regargs`: the first two integers, pointers and floating point values; the rest on the stack |
-| `-mmangle-regparm` | names functions taking register arguments after their registers, as SAS/C does, so that SAS/C objects link with them |
-| `-mregparm-stack-entry` | gives functions taking register arguments [a second entry point](abi.md#functions-with-both-conventions) for callers that pass them on the stack, as SAS/C's `PARAMETERS=BOTH` does; implies `-mmangle-regparm` |
+| `-mmangle-regparm` | adds a prefix for the registers to the names of functions with register arguments, as SAS/C does, so that SAS/C objects link with them |
+| `-mregparm-stack-entry` | adds [a second entry point](abi.md#functions-with-both-conventions) for callers with stack arguments, as SAS/C's `PARAMETERS=BOTH` does; implies `-mmangle-regparm` |
 
-Code compiled with and without register arguments can't call each other's
-functions unless their prototypes say how they take their arguments, or the
-functions have both entry points: [abi.md](abi.md) explains the conventions
-and how to mix them.
+Code with register arguments and code with stack arguments can call each
+other's functions only if the prototypes name the convention, as with
+`__regargs` and `__stdargs`. With `-mregparm-stack-entry`, a library works
+with both kinds of callers. [abi.md](abi.md) explains the conventions and how
+to mix them.
 
 ## Libraries, devices and threads
 
