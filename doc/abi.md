@@ -174,7 +174,9 @@ Callers reach the entry point that fits them by its name:
 
 **Register callers need `-mmangle-regparm`** or `-mregparm-stack-entry`
 themselves. Without it they call `_sum` too, with their arguments in
-registers, and the function reads garbage from the stack.
+registers, and the function reads garbage from the stack. With it, calls
+through a declaration without a prototype, such as `long sum()` before C23,
+pass their arguments on the stack and call `_sum`.
 
 A pointer to a function has the convention of the code that takes its
 address. A callback for code that calls it with stack arguments, such as
@@ -185,10 +187,11 @@ These functions have no stack entry, and the compiler warns about them:
 - a function with an argument in a register that functions preserve, such
   as d2 with `-mregparm=3`;
 - a `__saveallregs` function, unless the declaration names the registers of
-  all its register arguments.
+  all its register arguments;
+- an `__interrupt` function.
 
-A static library compiled with `-flto` doesn't offer its stack entries to
-the linker: compile it without.
+The option doesn't work with `-flto`, `-mrtd` or `-mshort`. Programs compiled
+with `-flto` can link with a library that has stack entries.
 
 ### main() with -mregparm
 
