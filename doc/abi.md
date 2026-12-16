@@ -23,20 +23,26 @@ and compares them.
 
 | type | returned in |
 |---|---|
-| integers and pointers | d0 |
-| `long long`, structures of up to 8 bytes | d0 and d1 |
-| larger structures | memory: the caller passes its address in a1 |
-| `float` and `double` | fp0 with `-m68881`; d0, or d0 and d1, without |
+| integers, pointers, structures of 1, 2 or 4 bytes | d0 |
+| `long long`, structures of 8 bytes | d0 and d1 |
+| all other structures | memory: the caller passes its address in a1 |
+| floating point values, with `-m68881` | fp0 |
+| floating point values, without | `float`: d0; `double`: d0 and d1; `long double`: memory, as a structure |
 
-`-mfp-ret-also-in-d0` makes a function compiled with `-m68881` return a
-`float` in d0 and a `double` in d0 and d1 as well as in fp0. Callers built
-without an FPU read them there, and so did those built by GCC 2.95, which
-returned them in d0 on AmigaOS even with an FPU. Calls still read fp0, so
-only the functions others call need the option, such as those of a shared
-library with an FPU build, such as ixemul.library.
+A structure of two or more `char`s and nothing wider is always returned in
+memory.
 
-Other compilers return the larger structures differently, so a function
-that returns one links only with callers built by this compiler:
+`-mfp-ret-also-in-d0` is for the FPU build of a shared library, such as
+ixemul.library, that programs compiled without `-m68881` or by GCC 2.95 also
+use. Both expect floating point values in d0 and d1. With this option,
+functions return a `float` in fp0 and d0, and a `double` in fp0, d0 and d1.
+
+Compile only the library with it: programs compiled with `-m68881` still
+read the value from fp0. Arguments and `long double` values are passed and
+returned as without the option.
+
+Other compilers expect the address of a structure in memory elsewhere, so a
+function that returns one works only with callers built by this compiler:
 
 | compiler | address of the returned structure |
 |---|---|
