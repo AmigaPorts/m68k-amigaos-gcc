@@ -1671,6 +1671,7 @@ LIBNIX_SFDC = SFDC=$(SFDC_FOR_BUILD) SFD_DIR=$(PROJECTS)/$(NDK_FOLDER_NAME_SFD)
 libnix: $(BUILD)/libnix/_done
 
 $(BUILD)/libnix/_done: $(BUILD)/newlib/_done $(BUILD)/ndk-include_ndk $(BUILD)/ndk-include_ndk13 $(BUILD)/_netinclude $(BUILD)/binutils/_done $(BUILD)/gcc/_done $(BUILD)/sfdc/_done $(NDK_INCLUDE_SFD) $(PROJECTS)/libnix/Makefile.m68k-amigaos $(LIBNIX_SRC)
+	$(if $(filter %/gcc/_done,$?),rm -rf $(BUILD)/libnix)
 	@mkdir -p $(PREFIX)/$(TARGET)/libnix/lib/libnix
 	@mkdir -p $(BUILD)/libnix
 	@mkdir -p $(PREFIX)/lib/gcc/$(TARGET)/$(GCC_DIR_VERSION)
@@ -1698,7 +1699,8 @@ libgcc: $(BUILD)/gcc/_libgcc_done
 # calls to functions that libgcc no longer has, and a new compiler leaves code
 # it would no longer generate.  When one of these changes, drop libstdc++'s
 # build, the default multilib's and every other multilib's under it, and
-# all-target configures and builds them again.
+# all-target configures and builds them again.  A new compiler drops all
+# target libraries: libgcc, libatomic and libobjc don't follow it either.
 LIBSTDCXX_HEADERS := $(wildcard \
 	$(PROJECTS)/gcc/libgcc/gthr-amigaos.h \
 	$(PROJECTS)/gcc/gcc/config/m68k/benaphore.h \
@@ -1706,6 +1708,7 @@ LIBSTDCXX_HEADERS := $(wildcard \
 	$(BUILD)/newlib/_done
 
 $(BUILD)/gcc/_libstdcxx_headers: $(LIBSTDCXX_HEADERS) $(BUILD)/gcc/_done
+	$(if $(filter %/gcc/_done,$?),rm -rf $(BUILD)/gcc/$(TARGET))
 	if [ -d $(BUILD)/gcc/$(TARGET) ]; then \
 	  find $(BUILD)/gcc/$(TARGET) -maxdepth 4 -type d -name libstdc++-v3 -prune -exec rm -rf {} +; \
 	fi
@@ -1742,7 +1745,8 @@ $(BUILD)/libnix/libb/libnix4.library: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/
 .PHONY: clib2
 clib2: $(BUILD)/clib2/_done
 
-$(BUILD)/clib2/_done: $(PROJECTS)/clib2/LICENSE $(shell find 2>/dev/null $(PROJECTS)/clib2 -not \( -path $(PROJECTS)/clib2/.git -prune \) -type f) $(BUILD)/libnix/_done
+$(BUILD)/clib2/_done: $(PROJECTS)/clib2/LICENSE $(shell find 2>/dev/null $(PROJECTS)/clib2 -not \( -path $(PROJECTS)/clib2/.git -prune \) -type f) $(BUILD)/libnix/_done $(BUILD)/gcc/_done
+	$(if $(filter %/gcc/_done,$?),rm -rf $(BUILD)/clib2)
 	@mkdir -p $(BUILD)/clib2/
 	@rsync -a --no-group $(PROJECTS)/clib2/library/* $(BUILD)/clib2
 	@rsync -a --no-group --delete $(PROJECTS)/clib2/library/include/ $(BUILD)/clib2/include/
@@ -1775,6 +1779,7 @@ $(BUILD)/libdebug/_done: $(BUILD)/libdebug/Makefile
 	@echo "done" >$@
 
 $(BUILD)/libdebug/Makefile: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/_done $(PROJECTS)/libdebug/configure $(shell find 2>/dev/null $(PROJECTS)/libdebug -not \( -path $(PROJECTS)/libdebug/.git -prune \) -type f)
+	$(if $(filter %/_libgcc_done,$?),rm -rf $(BUILD)/libdebug)
 	@mkdir -p $(BUILD)/libdebug
 	$(L0)"configure libdebug"$(L1) cd $(BUILD)/libdebug && LD=$(TARGET)-ld CC=$(TARGET)-gcc AR="$(TARGET_AR_FOR_BUILD)" RANLIB="$(TARGET_RANLIB_FOR_BUILD)" CFLAGS="$(CFLAGS_FOR_TARGET)" $(PROJECTS)/libdebug/configure $(CONFIG_LIBDEBUG) $(L2)
 
@@ -1866,9 +1871,11 @@ $(BUILD)/newlib/_headers: $(NEWLIB_HEADERS) $(BUILD)/gcc/_done | $(PREFIX_STAMP)
 # support made scanf() and the isw*() functions link 29 KB of Unicode and
 # Japanese tables.
 # A newer configure or Makefile.in starts over: newlib regenerating its own
-# Makefiles loses config-ml, and the multilib install fails.
+# Makefiles loses config-ml, and the multilib install fails.  So does a newer
+# gcc, as with the other runtimes: their makes recompile only changed sources,
+# and would keep code that calls functions which libgcc no longer has.
 $(BUILD)/newlib/newlib/Makefile: $(PROJECTS)/newlib-cygwin/newlib/configure $(wildcard $(PROJECTS)/newlib-cygwin/newlib/Makefile.in) $(BUILD)/ndk-include_ndk $(BUILD)/gcc/_done $(BUILD)/newlib/_headers | $(PREFIX_STAMP)
-	$(if $(filter %/configure %/Makefile.in,$?),rm -rf $(BUILD)/newlib/*/)
+	$(if $(filter %/configure %/Makefile.in %/gcc/_done,$?),rm -rf $(BUILD)/newlib/*/)
 	mkdir -p $(BUILD)/newlib/newlib
 	if [ ! -f "$(BUILD)/newlib/newlib/Makefile" ]; then \
 	$(L00)"configure newlib"$(L1) cd $(BUILD)/newlib/newlib && $(NEWLIB_CONFIG) CFLAGS="$(NEWLIB_CFLAGS)" CC_FOR_BUILD="$(CC)" CXXFLAGS="$(NEWLIB_CXXFLAGS)" $(PROJECTS)/newlib-cygwin/newlib/configure --host=$(TARGET) --prefix=$(PREFIX) --enable-newlib-io-long-long --enable-newlib-io-c99-formats --enable-newlib-reent-small --disable-newlib-mb --enable-newlib-long-time_t --disable-newlib-reent-check-verify $(NEWLIB_FLAGS) $(L2) \
