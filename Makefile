@@ -2306,8 +2306,7 @@ SHELL_SCRIPTS = \
 	scripts/sdk-patch \
 	scripts/update-module \
 	.github/scripts/override-repos.sh \
-	.github/scripts/pr-status.sh \
-	.github/scripts/toolchain-cache.sh
+	.github/scripts/pr-status.sh
 PYTHON_SCRIPTS = \
 	.github/scripts/ci-command.py
 
