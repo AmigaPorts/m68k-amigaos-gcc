@@ -18,7 +18,7 @@ same meaning, and is also accepted in the language modes before C23.
 | `__saveds` | function | loads its own a4 on entry, for a function called from outside the program, such as a hook or a callback: see [options.md](options.md#addressing-data) |
 | `__regargs` | function | arguments in registers: `[[gnu::regparm(2)]]`, see [abi.md](abi.md#register-arguments) |
 | `__stdargs` | function | arguments on the stack, also with `-mregparm`: `[[gnu::stkparm]]` |
-| `__saveallregs` | function | saves and restores every register but those that hold its return value: d0, d0/d1 for a 64-bit value or an 8-byte struct, fp0 for a floating-point value with an FPU, and d0 with the address of a value returned in memory. A `void` function restores all of them. See [below](#functions-that-save-all-registers) |
+| `__saveallregs` | function | preserves all registers except those of its return value: see [below](#functions-that-save-all-registers) |
 | `__entrypoint` | function | saves no registers, not even those a caller expects to keep |
 | `__interrupt` | function | returns with `rte`, for a raw 68000 exception vector. Exec interrupt servers and handlers (`AddIntServer()`, `SetIntVector()`) are ordinary functions that return with `rts`: don't use it for them |
 | `__stackext` | function | accepted and ignored: there is no stack extension |
@@ -29,19 +29,31 @@ any memory type, outside the data that a4 reaches.
 
 ## Functions that save all registers
 
-Code that calls a `__saveallregs` function relies on the attribute: it keeps
-values in d0, d1, a0, a1, fp0 and fp1 across the call, unless the function
-returns its value there. So the attribute must be true wherever it appears:
+A `__saveallregs` function may change only these registers, depending on
+[where it returns its value](abi.md#return-values):
 
-- A function written in assembly and declared `__saveallregs` has to preserve
-  those registers too.
-- A pointer to a `__saveallregs` function must not point to an ordinary
-  function. The compiler [warns](abi.md#mixing-conventions) when one is
-  converted to the other, unless by an explicit cast. An ordinary function
-  pointer can point to a `__saveallregs` function.
+| value returned in | registers it may change |
+|---|---|
+| none (`void`) | none |
+| d0, or memory | d0 |
+| d0 and d1 | d0, d1 |
+| fp0 | fp0, d0, d1 |
 
-In C++, and with `-flto`, only direct calls rely on the attribute, not calls
-through a pointer or virtual calls.
+Its callers keep values in all other registers across the call, also in d0,
+d1, a0, a1, fp0 and fp1, which other functions may change. So the attribute
+must be correct:
+
+- **Assembly:** a function written in assembly and declared `__saveallregs`
+  must preserve these registers too, including those that hold its own
+  arguments.
+- **Pointers:** a pointer to a `__saveallregs` function must not point to an
+  ordinary function. The compiler [warns](abi.md#mixing-conventions) about the
+  conversion, unless there is an explicit cast. The opposite is safe: a
+  pointer to an ordinary function can point to a `__saveallregs` function.
+
+In C++, and with `-flto`, only direct calls rely on the attribute. Virtual
+calls and calls through a pointer don't. The mangled name of a C++ function
+that takes a pointer to a `__saveallregs` function includes the attribute.
 
 ## Arguments in registers
 
