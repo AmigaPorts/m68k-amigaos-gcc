@@ -15,7 +15,7 @@
 #    current time, after T.
 # make then rebuilds the changed modules and what depends on them, also where
 # a rule installs into the prefix directly, and leaves the rest alone.  A
-# changed gcc also drops the build of its target libraries.  The
+# changed gcc or binutils also drops the build of the target libraries.  The
 # cache key covers the Makefile and the patches, so the restored trees match
 # them.
 set -euo pipefail
@@ -59,9 +59,17 @@ prepare)
 	done
 	# libgcc, libstdc++ and libatomic keep what their configure found out
 	# about the compiler, assembler and linker that built the cache, such as
-	# whether gcc has aliases: another gcc or binutils configures them again
+	# whether gcc has aliases: another gcc or binutils configures them again.
+	# The C runtimes recompile only changed sources, so they would keep the
+	# code of the gcc that built the cache, which can be another PR's
 	if [ -n "$reconfigure" ]; then
-		make -s -C "$here" clean-libgcc BUILD="$build"
+		make -s -C "$here" BUILD="$build" \
+			clean-libgcc \
+			clean-newlib \
+			clean-libnix \
+			clean-clib2 \
+			clean-libpthread \
+			clean-libdebug
 	fi
 	echo "restored files at $(date -d "@$t" +%T), the sources of ${#changed[@]} changed module(s) after"
 	;;
