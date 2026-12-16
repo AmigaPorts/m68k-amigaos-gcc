@@ -40,6 +40,9 @@ returns its value there. So the attribute must be true wherever it appears:
   converted to the other, unless by an explicit cast. An ordinary function
   pointer can point to a `__saveallregs` function.
 
+In C++, and with `-flto`, only direct calls rely on the attribute, not calls
+through a pointer or virtual calls.
+
 ## Arguments in registers
 
 `__regargs`, `__stdargs`, `[[gnu::regparm(N)]]` and parameters that
