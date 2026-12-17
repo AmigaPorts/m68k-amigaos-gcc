@@ -1972,6 +1972,8 @@ $(BUILD)/ixemul/_done: $(IXEMUL_ARCHIVES) $(IXEMUL_HEADERS) scripts/sdk-patch $(
 #   assembly, which GCC 3.3 and later reject.
 # - configure's tests and the utilities link with the libc.a of the installed SDK, which
 #   -mcrt=ixemul searches before any -L.
+# - -mfp-ret-also-in-d0: the libraries for an FPU also serve programs without FPU code.
+#   In CC, as ixemul compiles programs for the build machine with CFLAGS too.
 # - ZONEINFO=: the timezone database is compiled by a zic built for the target.
 IXEMUL_SRC_FILES = $(wildcard $(addprefix $(PROJECTS)/ixemul/,* */* */*/*))
 IXEMUL_SRC_CONFIGURE = --host=$(TARGET) --prefix=$(PREFIX)/$(TARGET)/ixemul
@@ -1984,7 +1986,7 @@ $(BUILD)/ixemul-src/_done: $(PROJECTS)/ixemul/configure $(IXEMUL_SRC_FILES) $(BU
 	mkdir -p $(BUILD)/ixemul-src
 	rsync -a --no-group --exclude=.git $(PROJECTS)/ixemul/ $(BUILD)/ixemul-src/
 	$(L0)"split ixemul-src string literals"$(L1) find $(BUILD)/ixemul-src -name '*.[ch]' -exec $(BUILD)/ixemul-src/scripts/split-string-literals {} + $(L2)
-	$(L0)"configure ixemul-src"$(L1) cd $(BUILD)/ixemul-src && CC=$(TARGET)-gcc CFLAGS="$(CFLAGS_FOR_TARGET)" AR="$(TARGET_AR_FOR_BUILD)" RANLIB="$(TARGET_RANLIB_FOR_BUILD)" LDFLAGS=-mcrt=ixemul ./configure $(IXEMUL_SRC_CONFIGURE) $(L2)
+	$(L0)"configure ixemul-src"$(L1) cd $(BUILD)/ixemul-src && CC="$(TARGET)-gcc -mfp-ret-also-in-d0" CFLAGS="$(CFLAGS_FOR_TARGET)" AR="$(TARGET_AR_FOR_BUILD)" RANLIB="$(TARGET_RANLIB_FOR_BUILD)" LDFLAGS=-mcrt=ixemul ./configure $(IXEMUL_SRC_CONFIGURE) $(L2)
 	$(L0)"make ixemul-src"$(L1) $(MAKE) -C $(BUILD)/ixemul-src ZONEINFO= $(L2)
 	echo "done" >$@
 
