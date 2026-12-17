@@ -96,8 +96,9 @@ check_mirrors() {
 		read -r up_url up_branch <<< "$mirrored"
 		sha=$(remote_head "$url" "$branch") || die "cannot list the branches of $url"
 		up_sha=$(remote_head "$up_url" "$up_branch") || die "cannot list the branches of $up_url"
-		[ -n "$up_sha" ] && [ "$sha" = "$up_sha" ] ||
+		if [ -z "$up_sha" ] || [ "$sha" != "$up_sha" ]; then
 			die "$name: $branch of $url is at ${sha:-nothing}, but $up_branch of $up_url is at ${up_sha:-nothing}: update the mirror first"
+		fi
 	done < "$here/default-repos"
 }
 
