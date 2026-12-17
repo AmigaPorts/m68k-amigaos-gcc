@@ -531,7 +531,7 @@ help:
 	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library)"
 	echo "make m68k-amigaos-native build all and the sdks to run on AmigaOS, with this toolchain, into NATIVE_PREFIX"
 	echo "make m68k-amigaos-native-lha  package them as an .lha archive"
-	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libnix, ixemul, ixemul-src, libgcc, clib2, libdebug, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
+	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libnix, ixemul, ixemul-full, libgcc, clib2, libdebug, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
 	echo "make clean               remove the build folder"
 	echo "make clean-<target>      remove the target's build folder"
 	echo "make package             package the prefix folder for the destination host"
@@ -633,7 +633,7 @@ build-target-tools: $(TARGET_BUILD_TOOLS_PREREQ)
 # clean
 # =================================================
 .PHONY: clean
-clean: clean-gcc clean-binutils clean-lha clean-fd2pragma clean-ira clean-flexcat clean-sfdc clean-vasm clean-vbcc clean-vlink clean-libnix clean-ixemul clean-ixemul-src clean-clib2 clean-libdebug clean-libpthread clean-newlib clean-ndk clean-gmp clean-mpc clean-mpfr
+clean: clean-gcc clean-binutils clean-lha clean-fd2pragma clean-ira clean-flexcat clean-sfdc clean-vasm clean-vbcc clean-vlink clean-libnix clean-ixemul clean-clib2 clean-libdebug clean-libpthread clean-newlib clean-ndk clean-gmp clean-mpc clean-mpfr
 	rm -rf $(BUILD)
 	rm -rf *.log
 	mkdir -p $(BUILD)
@@ -710,10 +710,6 @@ clean-libnix:
 .PHONY: clean-ixemul
 clean-ixemul:
 	rm -rf $(BUILD)/ixemul
-
-.PHONY: clean-ixemul-src
-clean-ixemul-src:
-	rm -rf $(BUILD)/ixemul-src
 
 .PHONY: clean-clib2
 clean-clib2:
@@ -1935,70 +1931,64 @@ $(PROJECTS)/newlib-cygwin/newlib/configure:
 .PHONY: ixemul
 ixemul:	$(BUILD)/ixemul/_done
 
-# The SDK archive has the headers, the startup files and the libc.a stubs;
-# ixemul.library and ixnet.library come in an archive for each CPU, of
-# which the 68000 ones are installed, in ixemul/libs, and the 68020 FPU
-# ones, in ixemul/libs-020fpu, for the testsuite's -mcrt=ixemul boards.
+# The headers, the startup files, the libc.a stubs, and ixemul.library and ixnet.library for
+# the 68000 and for a 68020 with FPU, which the testsuite's -mcrt=ixemul boards use.  Installed
+# where ixemul's own make install puts them.
 #
-# patches/ixemul has the .diff files that scripts/sdk-patch applies to the
-# SDK's headers before they are installed:
-# - <machine/ansi.h> makes wchar_t int, while GCC's <stddef.h> has long.
-#   ixemul's sources use GCC's type since 80.3's pre-release: an SDK built
-#   from them won't need this.
-# The SDK's own <stddef.h>, <stdarg.h>, <float.h>, <varargs.h> and <math-68881.h> are removed,
-# so that GCC's are used: its <stdarg.h> broke variadic functions that GCC inlines, and its
-# <float.h> gave long double 53 bits.
-IXEMUL_HEADERS = $(addprefix patches/ixemul/,machine/ansi.h.diff)
-IXEMUL_COMPILER_HEADERS = stddef.h stdarg.h float.h varargs.h math-68881.h
-IXEMUL_ARCHIVES = $(addprefix $(DOWNLOAD)/,$(ixemul-sdk_ARCHIVE) $(ixemul-000_ARCHIVE) $(ixemul-020fpu_ARCHIVE))
-
-$(BUILD)/ixemul/_done: $(IXEMUL_ARCHIVES) $(IXEMUL_HEADERS) scripts/sdk-patch $(BUILD)/binutils/_done | $(LHA_PREREQ)
-	rm -rf $(BUILD)/ixemul
-	mkdir -p $(BUILD)/ixemul/sdk $(PREFIX)/$(TARGET)/ixemul
-	$(L0)"unpack $(ixemul-sdk_ARCHIVE)"$(L1) cd $(BUILD)/ixemul/sdk && $(LHA_FOR_BUILD) xf $(DOWNLOAD)/$(ixemul-sdk_ARCHIVE) 'include/*' 'lib/*' $(L2)
-	$(L0)"unpack ixemul.library"$(L1) cd $(BUILD)/ixemul && $(LHA_FOR_BUILD) xf $(DOWNLOAD)/$(ixemul-000_ARCHIVE) && $(LHA_FOR_BUILD) xf $(DOWNLOAD)/$(ixemul-020fpu_ARCHIVE) $(L2)
-	scripts/sdk-patch $(BUILD)/ixemul/sdk/include $(filter %.diff,$(IXEMUL_HEADERS))
-	$(L0)"install ixemul-sdk"$(L1) rsync -a --no-group --delete $(BUILD)/ixemul/sdk/ $(PREFIX)/$(TARGET)/ixemul/ $(L2)
-	rm -f $(addprefix $(PREFIX)/$(TARGET)/ixemul/include/,$(IXEMUL_COMPILER_HEADERS))
-	mkdir -p $(PREFIX)/$(TARGET)/ixemul/libs
-	cp $(BUILD)/ixemul/Sys/libs/ixemul000.library $(PREFIX)/$(TARGET)/ixemul/libs/ixemul.library
-	cp $(BUILD)/ixemul/Sys/libs/ixnet000.library $(PREFIX)/$(TARGET)/ixemul/libs/ixnet.library
-	# -m68881 code expects doubles back in fp0, which only the FPU libraries return
-	mkdir -p $(PREFIX)/$(TARGET)/ixemul/libs-020fpu
-	cp $(BUILD)/ixemul/Sys/libs/ixemul020-fpu.library $(PREFIX)/$(TARGET)/ixemul/libs-020fpu/ixemul.library
-	cp $(BUILD)/ixemul/Sys/libs/ixnet020.library $(PREFIX)/$(TARGET)/ixemul/libs-020fpu/ixnet.library
-	# ixemul's libc.a has the math functions, and the SDK ships no libm.a, so
-	# -lm fell through to newlib's libm.a and failed on _impure_ptr.  An
-	# empty archive in ixemul/lib, which -mcrt=ixemul searches first,
-	# satisfies -lm.
-	printf '!<arch>\n' >$(PREFIX)/$(TARGET)/ixemul/lib/libm.a
-	echo "done" >$@
-
-# ixemul from source, with its own configure and make, in $(BUILD)/ixemul-src: the library
-# for each CPU and FPU, the startup files, the libc.a variants and the utilities.  Nothing
-# is installed.
 # - ixemul only builds in its source tree, hence the copy, in which ixemul's own
 #   scripts/split-string-literals rewrites the multi-line string literals of the inline
 #   assembly, which GCC 3.3 and later reject.
-# - configure's tests and the utilities link with the libc.a of the installed SDK, which
-#   -mcrt=ixemul searches before any -L.
+# - toolchain.mk has a target for what we install: ixemul's all also builds the utilities,
+#   which link with the installed libc.a.
+# - -mcrt=nix20: configure checks that the compiler can link a program, which takes a C
+#   library that is installed already.  Nothing of it ends up in ixemul.
 # - -mfp-ret-also-in-d0: the libraries for an FPU also serve programs without FPU code.
 #   In CC, as ixemul compiles programs for the build machine with CFLAGS too.
-# - ZONEINFO=: the timezone database is compiled by a zic built for the target.
-IXEMUL_SRC_FILES = $(wildcard $(addprefix $(PROJECTS)/ixemul/,* */* */*/*))
-IXEMUL_SRC_CONFIGURE = --host=$(TARGET) --prefix=$(PREFIX)/$(TARGET)/ixemul
+IXEMUL_FILES = $(wildcard $(addprefix $(PROJECTS)/ixemul/,* */* */*/*))
+IXEMUL_PREFIX = $(PREFIX)/$(TARGET)/ixemul
+IXEMUL_LIBRARIES = 68000.soft-float 68020.68881
+# -O2 makes ixemul.library 52 KB larger, and its C library functions at most 12% faster.
+IXEMUL_CFLAGS ?= -Os
+IXEMUL_CRT0 = $(addsuffix .o,crt0 bcrt0 gcrt0 lcrt0 mcrt0 rcrt0 scrt0)
 
-.PHONY: ixemul-src
-ixemul-src: $(BUILD)/ixemul-src/_done
+# GCC's are used instead: ixemul's <stdarg.h> breaks variadic functions that GCC inlines, and
+# its <float.h> gives long double 53 bits.
+IXEMUL_COMPILER_HEADERS = stddef.h stdarg.h float.h varargs.h math-68881.h
 
-$(BUILD)/ixemul-src/_done: $(PROJECTS)/ixemul/configure $(IXEMUL_SRC_FILES) $(BUILD)/gcc/_libgcc_done $(BUILD)/ndk-include_ndk $(BUILD)/ixemul/_done
-	rm -rf $(BUILD)/ixemul-src
-	mkdir -p $(BUILD)/ixemul-src
-	rsync -a --no-group --exclude=.git $(PROJECTS)/ixemul/ $(BUILD)/ixemul-src/
-	$(L0)"split ixemul-src string literals"$(L1) find $(BUILD)/ixemul-src -name '*.[ch]' -exec $(BUILD)/ixemul-src/scripts/split-string-literals {} + $(L2)
-	$(L0)"configure ixemul-src"$(L1) cd $(BUILD)/ixemul-src && CC="$(TARGET)-gcc -mfp-ret-also-in-d0" CFLAGS="$(CFLAGS_FOR_TARGET)" AR="$(TARGET_AR_FOR_BUILD)" RANLIB="$(TARGET_RANLIB_FOR_BUILD)" LDFLAGS=-mcrt=ixemul ./configure $(IXEMUL_SRC_CONFIGURE) $(L2)
-	$(L0)"make ixemul-src"$(L1) $(MAKE) -C $(BUILD)/ixemul-src ZONEINFO= $(L2)
+$(BUILD)/ixemul/_done: $(PROJECTS)/ixemul/configure $(IXEMUL_FILES) $(BUILD)/gcc/_libgcc_done $(BUILD)/ndk-include_ndk
+	rm -rf $(BUILD)/ixemul
+	mkdir -p $(BUILD)/ixemul
+	rsync -a --no-group --exclude=.git $(PROJECTS)/ixemul/ $(BUILD)/ixemul/
+	$(L0)"split ixemul string literals"$(L1) find $(BUILD)/ixemul -name '*.[ch]' -exec $(BUILD)/ixemul/scripts/split-string-literals {} + $(L2)
+	printf '%s\n' 'include Makefile' 'toolchain: gcc-ok $$(base-targets) $$(cpu-os-targets) $$(cpu-fpu-os-targets)' >$(BUILD)/ixemul/toolchain.mk
+	$(L0)"configure ixemul"$(L1) cd $(BUILD)/ixemul && CC="$(TARGET)-gcc -mfp-ret-also-in-d0" CFLAGS="$(IXEMUL_CFLAGS)" AR="$(TARGET_AR_FOR_BUILD)" RANLIB="$(TARGET_RANLIB_FOR_BUILD)" LDFLAGS=-mcrt=nix20 ./configure --host=$(TARGET) --prefix=$(IXEMUL_PREFIX) $(L2)
+	$(L0)"make ixemul"$(L1) $(MAKE) -C $(BUILD)/ixemul -f toolchain.mk toolchain CPU-FPU-TYPES="$(IXEMUL_LIBRARIES)" && $(MAKE) -C $(BUILD)/ixemul/libsrc $(L2)
+	rm -rf $(IXEMUL_PREFIX)
+	mkdir -p $(addprefix $(IXEMUL_PREFIX)/,lib/libb lib/libb32/libm020 Sys/libs)
+	rsync -a --no-group $(addprefix --exclude=/,$(IXEMUL_COMPILER_HEADERS)) $(BUILD)/ixemul/include/ $(IXEMUL_PREFIX)/include/
+	cp $(addprefix $(BUILD)/ixemul/libsrc/,$(IXEMUL_CRT0) libc.a libc_p.a) $(IXEMUL_PREFIX)/lib/
+	cp $(BUILD)/ixemul/libsrc/libbc.a $(IXEMUL_PREFIX)/lib/libb/libc.a
+	cp $(BUILD)/ixemul/libsrc/libb32c.a $(IXEMUL_PREFIX)/lib/libb32/libm020/libc.a
+	cp $(BUILD)/ixemul/library/68000/soft-float/amigaos/ixemul.library $(IXEMUL_PREFIX)/Sys/libs/ixemul.library
+	cp $(BUILD)/ixemul/library/68020/68881/amigaos/ixemul.library $(IXEMUL_PREFIX)/Sys/libs/ixemul-020-fpu.library
+	cp $(BUILD)/ixemul/ixnet/68000/amigaos/ixnet.library $(IXEMUL_PREFIX)/Sys/libs/ixnet.library
+	cp $(BUILD)/ixemul/ixnet/68020/amigaos/ixnet.library $(IXEMUL_PREFIX)/Sys/libs/ixnet-020.library
+	# ixemul's libc.a has the math functions.  An empty libm.a, in the first directory that
+	# -mcrt=ixemul searches, keeps -lm from finding newlib's.
+	printf '!<arch>\n' >$(IXEMUL_PREFIX)/lib/libm.a
 	echo "done" >$@
+
+# All of ixemul: also the libraries for the other CPUs, the utilities and the man pages.
+# - ZONEINFO=: the timezone database is compiled by a zic built for the target.
+# - ixemul 80.3's make install needs the chmod and the empty directory, and its utilities -O2:
+#   ixpipe-handler isn't linked with libgcc, whose division it calls at -Os.
+.PHONY: ixemul-full
+ixemul-full: $(BUILD)/ixemul/_done
+	$(L0)"make ixemul-full"$(L1) $(MAKE) -C $(BUILD)/ixemul LDFLAGS=-mcrt=ixemul UTIL_CFLAGS="-O2 -fomit-frame-pointer" ZONEINFO= $(L2)
+	chmod +x $(BUILD)/ixemul/mkinstalldirs
+	mkdir -p $(BUILD)/ixemul/utils/zoneinfo
+	$(L0)"install ixemul-full"$(L1) $(MAKE) -C $(BUILD)/ixemul install $(L2)
+	rm -f $(addprefix $(IXEMUL_PREFIX)/include/,$(IXEMUL_COMPILER_HEADERS))
 
 # repos-current: a .repos from before ixemul was a module has no line for it
 $(PROJECTS)/ixemul/configure: | repos-current
@@ -2103,9 +2093,10 @@ BOARD_PREREQ += $(if $(findstring -mcrt=clib2,$(board)),$(call if-missing,$(BUIL
 # vamos/volamos as the simulator.
 export DEJAGNU ?= $(CURDIR)/dejagnu-site.exp
 
-# The ixemul.library volamos runs -mcrt=ixemul tests with, without and with -m68881.
-export IXEMUL_LIBS ?= $(PREFIX)/$(TARGET)/ixemul/libs
-export IXEMUL_FPU_LIBS ?= $(PREFIX)/$(TARGET)/ixemul/libs-020fpu
+# The directories of the ixemul.library volamos runs -mcrt=ixemul tests with, without and with
+# -m68881, whose code expects doubles back in fp0: only the FPU libraries return them there.
+export IXEMUL_LIBS ?= $(BUILD)/ixemul/library/68000/soft-float/amigaos
+export IXEMUL_FPU_LIBS ?= $(BUILD)/ixemul/library/68020/68881/amigaos
 
 # Directory where dejagnu writes gcc.sum / gcc.log.
 TESTSUITE = $(BUILD)/gcc/gcc/testsuite/gcc
@@ -2220,15 +2211,16 @@ check-gcc-amigaos check-gcc-m68k: check-gcc-%: $(MIN_IF_MISSING) check-gcc-libs 
 
 # check-gcc-c runs all of execute.exp, and the gcc.dg tests that need the C library's C99
 # math functions (c99_runtime, or HAVE_C99_RUNTIME from builtins-config.h), which only
-# some of the C libraries have. Override check-gcc-c-exp to run other tests, as runtest
-# arguments: check-gcc-c check-gcc-c-exp="'dg.exp=pr12*.c'"
+# some of the C libraries have. constructor-1.c checks that the startup code runs
+# constructors, which no test of execute.exp needs. Override check-gcc-c-exp to run other
+# tests, as runtest arguments: check-gcc-c check-gcc-c-exp="'dg.exp=pr12*.c'"
 c99-runtime-tests = $(notdir $(shell grep -l -e c99_runtime -e builtins-config.h $(PROJECTS)/gcc/gcc/testsuite/gcc.dg/$2*.c 2>/dev/null))
 c99-runtime-exp = $(if $(call c99-runtime-tests,$1,$2),'$1=$(call c99-runtime-tests,$1,$2)')
 ifdef check-c-exp
   check-gcc-c-exp = $(check-c-exp)
 endif
 check-gcc-c-exp ?= 'execute.exp=*' \
-  $(call c99-runtime-exp,dg.exp,) \
+  'dg.exp=constructor-1.c $(call c99-runtime-tests,dg.exp,)' \
   $(call c99-runtime-exp,dg-torture.exp,torture/) \
   $(call c99-runtime-exp,tree-ssa.exp,tree-ssa/) \
   $(call c99-runtime-exp,ipa.exp,ipa/)

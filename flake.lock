@@ -119,6 +119,23 @@
         "type": "github"
       }
     },
+    "ixemul": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797507248,
+        "narHash": "sha256-vOgvue/i8jvqL/rrijMknS20Z4uSXctfWmmJIWv2QaY=",
+        "owner": "AmigaPorts",
+        "repo": "ixemul",
+        "rev": "354470a94f1c91376a79b4b347ab804dde651784",
+        "type": "github"
+      },
+      "original": {
+        "owner": "AmigaPorts",
+        "ref": "main",
+        "repo": "ixemul",
+        "type": "github"
+      }
+    },
     "lha": {
       "flake": false,
       "locked": {
@@ -212,6 +229,7 @@
         "fd2pragma": "fd2pragma",
         "gcc": "gcc",
         "ira": "ira",
+        "ixemul": "ixemul",
         "lha": "lha",
         "libdebug": "libdebug",
         "libnix": "libnix",

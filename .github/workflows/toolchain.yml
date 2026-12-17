@@ -563,8 +563,8 @@ jobs:
           apt-get install -y --no-install-recommends \
             bison build-essential ca-certificates ccache curl file flex \
             g++-mingw-w64-ucrt64 gcc-mingw-w64-ucrt64 gettext git lhasa \
-            libgmp-dev libmpc-dev libmpfr-dev patch rsync wine wine64 \
-            xz-utils
+            libgmp-dev libmpc-dev libmpfr-dev patch python3 rsync wine \
+            wine64 xz-utils
           rm -rf /var/lib/apt/lists/*
 
       - uses: actions/checkout@v7

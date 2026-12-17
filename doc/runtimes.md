@@ -30,7 +30,7 @@ The executables built with `-Os` for the 68000, stripped, in bytes:
 | `-mcrt=library` | 1916 | 2328 | 11680 | 2496 | 53856 |
 | `-mcrt=newlib` | 4808 | 13044 | 39372 | 39240 | 105120 |
 | `-mcrt=clib2` | 15256 | 15692 | 30964 | 22768 | 80000 |
-| `-mcrt=ixemul` | 4340 | 4388 | 4460 | 12368 | 55256 |
+| `-mcrt=ixemul` | 1960 | 2008 | 2080 | 9484 | 52764 |
 
 - empty: `int main(void) { return 0; }`, the startup code alone
 - hello: `puts("hello, world")`, which adds stdio
@@ -293,11 +293,10 @@ C11 and C23. Also missing: `strtof()`, `getline()`, `strtok_r()`,
 `localtime_r()`, `getopt_long()`, `getaddrinfo()` and the wide character
 functions. `printf()` doesn't support `%a`, `%zu`, `%jd` and `%Lf`.
 
-**C++ and OS support:** constructors don't run, neither C++ global
-constructors nor C `[[gnu::constructor]]` functions
-([#234](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/234)), and
-`<cstdio>` doesn't compile, so most C++ programs don't work. Kickstart 2.04
-and later.
+**C++ and OS support:** most C++ programs don't work, because libstdc++ needs
+functions that ixemul doesn't have: `<cstdio>` doesn't compile
+([#428](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/428)), and
+exceptions don't link. Kickstart 2.04 and later.
 
 **Strengths:** ports of Unix programs need few changes. The gcc C testsuite
 runs on it in `make check`.
