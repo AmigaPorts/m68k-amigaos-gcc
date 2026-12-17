@@ -1016,6 +1016,15 @@ CONFIG_GCC += --disable-wchar_t
 # libstdc++: no experimental filesystem TS, and only the "C" locale.
 CONFIG_GCC += --disable-libstdcxx-filesystem-ts --enable-clocale=newlib
 CONFIG_GCC += --with-gcc-major-version-only
+# How much gcc checks itself for bugs, which it reports as internal compiler
+# errors.  More checks make it slower, but don't change the code it generates.
+#GCC_CHECKING ?= no         # no checks: a bug in gcc can generate wrong code unnoticed
+#GCC_CHECKING ?= yes        # for testing changes to gcc: also checks its data structures
+#GCC_CHECKING ?= yes,rtl    # slow: also every RTL access, for changes to the m68k backend
+#GCC_CHECKING ?= yes,rtl,df # very slow: also data-flow information, such as register liveness
+# gcc's default for releases: only assertions and other cheap checks
+GCC_CHECKING ?= release
+CONFIG_GCC += --enable-checking=$(GCC_CHECKING)
 
 ifneq ($(HOST),$(TARGET))
   CONFIG_GCC += --with-headers=$(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/

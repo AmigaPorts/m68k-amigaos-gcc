@@ -229,6 +229,8 @@ jobs:
       # not GCC_VERSION: the Makefile reads that from gcc's BASE-VER
       # (16.2.1b) and derives the lib/gcc/<target>/<version> directory (16)
       GCC_VER: ${{ inputs.gcc_version || '16.2' }}
+      # a gcc pull request is tested with a gcc that checks itself
+      GCC_CHECKING: ${{ contains(inputs.repos, 'gcc=') && 'yes,rtl' || 'release' }}
       # mirrors to try, in order, before aminet.net itself; see
       # https://wiki.aminet.net/Mirrors (some serve the tree under /aminet)
       AMINET_MIRROR: http://us4.aminet.net/aminet http://de4.aminet.net
