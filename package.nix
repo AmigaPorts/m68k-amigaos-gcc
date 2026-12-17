@@ -3,9 +3,9 @@
 # The Makefile clones a module or downloads an archive only when it is
 # missing, so the sources are put in place up front and the build itself
 # needs no network.  `sources` maps each module name of default-repos but
-# libc-test, flexcat and ixemul to its source tree, `archives` each archive
-# name of default-archives to its file, sha256 and URLs; `manifest` is the
-# .manifest recording their revisions.
+# libc-test and flexcat to its source tree, `archives` each archive name of
+# default-archives to its file, sha256 and URLs; `manifest` is the .manifest
+# recording their revisions.
 {
   lib,
   stdenv,
@@ -14,6 +14,7 @@
   flex,
   gettext,
   perl,
+  python3,
   rsync,
   which,
   ncurses,
@@ -33,9 +34,6 @@ let
     "mpc"
     "mpfr"
     "ndk"
-    "ixemul-sdk"
-    "ixemul-000"
-    "ixemul-020fpu"
     "vbcc-target-m68k-amigaos"
     "vbcc-target-m68k-kick13"
   ];
@@ -49,6 +47,7 @@ stdenv.mkDerivation {
     flex
     gettext
     perl
+    python3
     rsync
     which
   ];

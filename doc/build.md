@@ -6,12 +6,12 @@ Part of the [Amiga GCC Development Manual](devel.md).
 
 ### Fedora
 ```
-sudo dnf install curl gcc gcc-c++ patch make bison flex rsync ncurses-devel which
+sudo dnf install curl gcc gcc-c++ patch make bison flex python3 rsync ncurses-devel which
 ```
 
 ### Ubuntu, Debian
 ```
-sudo apt install make curl gcc g++ flex bison gettext rsync libreadline-dev
+sudo apt install make curl gcc g++ flex bison gettext python3 rsync libreadline-dev
 ```
 
 ### macOS

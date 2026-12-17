@@ -1,8 +1,8 @@
 {
   description = "m68k-amigaos-gcc: GCC, binutils and tools for cross compiling to AmigaOS";
 
-  # The modules of default-repos but libc-test, flexcat and ixemul, pinned in
-  # flake.lock; `nix flake update` moves them to the heads of their branches.
+  # The modules of default-repos but libc-test and flexcat, pinned in flake.lock;
+  # `nix flake update` moves them to the heads of their branches.
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
@@ -28,6 +28,10 @@
     };
     ira = {
       url = "github:AmigaPorts/ira/master";
+      flake = false;
+    };
+    ixemul = {
+      url = "github:AmigaPorts/ixemul/main";
       flake = false;
     };
     lha = {
