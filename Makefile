@@ -1022,8 +1022,9 @@ CONFIG_GCC += --with-gcc-major-version-only
 #GCC_CHECKING ?= yes        # for testing changes to gcc: also checks its data structures
 #GCC_CHECKING ?= yes,rtl    # slow: also every RTL access, for changes to the m68k backend
 #GCC_CHECKING ?= yes,rtl,df # very slow: also data-flow information, such as register liveness
-# gcc's default for releases: only assertions and other cheap checks
-GCC_CHECKING ?= release
+#GCC_CHECKING ?= release    # gcc's default for releases: only assertions and other cheap checks
+# The last value used in this build tree, or else release.
+GCC_CHECKING ?= $(or $(patsubst --enable-checking=%,%,$(filter --enable-checking=%,$(file <$(BUILD)/gcc.configure))),release)
 CONFIG_GCC += --enable-checking=$(GCC_CHECKING)
 
 ifneq ($(HOST),$(TARGET))
