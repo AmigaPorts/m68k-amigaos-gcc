@@ -145,8 +145,8 @@ internal compiler errors:
 | `yes,rtl` | also every access to RTL, for changes to the m68k backend; CI tests gcc pull requests with it | slow |
 | `yes,rtl,df` | also data-flow information, such as register liveness | very slow |
 
-The generated code is the same. Building with another value compiles all of
-gcc again.
+The generated code is the same. The build tree remembers the value, so pass it
+once; another value compiles all of gcc again.
 
 ## Thread model
 
