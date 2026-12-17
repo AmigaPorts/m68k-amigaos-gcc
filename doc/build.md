@@ -132,6 +132,22 @@ The toolchain that runs on AmigaOS has the tools by their short names only
 unless set; like `PREFIX`, the build remembers it. The build has a
 directory of its own, so it doesn't disturb the cross toolchain's.
 
+## Self-checking compiler
+
+`GCC_CHECKING=` sets how much gcc checks itself for bugs, which it reports as
+internal compiler errors:
+
+| `GCC_CHECKING=` | checks | speed |
+|---|---|---|
+| `no` | none, so a bug in gcc can generate wrong code unnoticed | fastest |
+| `release`, the default | assertions and other cheap checks | fast |
+| `yes` | also gcc's data structures | slower |
+| `yes,rtl` | also every access to RTL, for changes to the m68k backend; CI tests gcc pull requests with it | slow |
+| `yes,rtl,df` | also data-flow information, such as register liveness | very slow |
+
+The generated code is the same. Building with another value compiles all of
+gcc again.
+
 ## Thread model
 
 `THREADS=` picks the thread model gcc is built with, which C++'s
