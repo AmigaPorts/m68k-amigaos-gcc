@@ -15,6 +15,7 @@ specific to the Amiga.
 ### How to
 
 - [Libraries](libraries.md): calling AmigaOS libraries and creating your own libraries and devices.
+- [The stack](stack.md): measuring how much a program needs, getting more than the default 4 KB, and finding overflows.
 - [Small programs](small.md): minimizing code size, C runtime overhead, and writing programs with no C startup.
 - [Profile-Guided Optimization](pgo.md): faster programs with feedback from runtime coverage data.
 - [Workbench programs](wbstartup.md): WBStartup arguments, icon tool types, and opening a console window.

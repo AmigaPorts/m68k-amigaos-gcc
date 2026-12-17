@@ -21,7 +21,7 @@ same meaning, and is also accepted in the language modes before C23.
 | `__saveallregs` | function | preserves all registers except those of its return value: see [below](#functions-that-save-all-registers) |
 | `__entrypoint` | function | saves no registers, not even those a caller expects to keep |
 | `__interrupt` | function | returns with `rte`, for a raw 68000 exception vector. Exec interrupt servers and handlers (`AddIntServer()`, `SetIntVector()`) are ordinary functions that return with `rts`: don't use it for them |
-| `__stackext` | function | accepted and ignored: there is no stack extension |
+| `__stackext` | function | accepted and ignored: there is no stack extension, see [stack.md](stack.md#getting-more-stack) |
 
 Chip and fast variables go into sections of their own, which the linker turns
 into hunks with that memory type. Far variables also get their own section, of
