@@ -1111,13 +1111,40 @@ ifneq (,$(HOST))
   endif
 endif
 
-GCC_DIR := . gcc gcc/c gcc/c-family gcc/cp gcc/objc gcc/config/m68k libiberty libcpp libdecnumber
-GCCD := $(patsubst %,$(PROJECTS)/gcc/%, $(GCC_DIR))
+# The directories with the compiler's sources and headers.  gcc/ginclude has
+# <stddef.h> and the other headers that gcc installs.
+GCC_SUBDIRS := \
+	. \
+	gcc \
+	gcc/analyzer \
+	gcc/c \
+	gcc/c-family \
+	gcc/common \
+	gcc/common/config/m68k \
+	gcc/config \
+	gcc/config/m68k \
+	gcc/cp \
+	gcc/diagnostics \
+	gcc/ginclude \
+	gcc/lto \
+	gcc/objc \
+	gcc/rtl-ssa \
+	gcc/sym-exec \
+	gcc/text-art \
+	include \
+	libbacktrace \
+	libcody \
+	libcpp \
+	libcpp/include \
+	libdecnumber \
+	libiberty \
+	lto-plugin
+GCC_SOURCES := $(shell find 2>/dev/null $(addprefix $(PROJECTS)/gcc/,$(GCC_SUBDIRS)) -maxdepth 1 -type f)
 
 .PHONY: gcc
 gcc: $(BUILD)/gcc/_done
 
-$(BUILD)/gcc/_done: $(BUILD)/gcc/Makefile $(shell find 2>/dev/null $(GCCD) -maxdepth 1 -type f ) $(HOST_RUNNER_SETUP_PREREQ) $(TARGET_RUNNER_WRAPPERS)
+$(BUILD)/gcc/_done: $(BUILD)/gcc/Makefile $(GCC_SOURCES) $(HOST_RUNNER_SETUP_PREREQ) $(TARGET_RUNNER_WRAPPERS)
 	$(L0)"make gcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_HOST_TOOLS) $(GCC_BUILD_MAKE_FLAGS) all-gcc $(L2)
 	$(L0)"install gcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_HOST_TOOLS) $(GCC_BUILD_MAKE_FLAGS) install-strip-gcc $(L2)
 	echo "done" >$@
