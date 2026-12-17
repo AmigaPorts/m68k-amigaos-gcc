@@ -39,21 +39,15 @@ A `__saveallregs` function may change only these registers, depending on
 | d0 and d1 | d0, d1 |
 | fp0 | fp0, d0, d1 |
 
-Its callers keep values in all other registers across the call, also in d0,
-d1, a0, a1, fp0 and fp1, which other functions may change. So the attribute
-must be correct:
+Compiled without an FPU, it can't save fp0 and fp1, which a function it calls
+may change.
 
-- **Assembly:** a function written in assembly and declared `__saveallregs`
-  must preserve these registers too, including those that hold its own
-  arguments.
-- **Pointers:** a pointer to a `__saveallregs` function must not point to an
-  ordinary function. The compiler [warns](abi.md#mixing-conventions) about the
-  conversion, unless there is an explicit cast. The opposite is safe: a
-  pointer to an ordinary function can point to a `__saveallregs` function.
+Direct calls rely on the attribute: the caller keeps values in d0, d1, a0 and
+a1 across the call, unless the table lists them, but not in fp0 and fp1. So a
+function written in assembly and declared `__saveallregs` must preserve these
+registers too, including those that hold its own arguments.
 
-In C++, and with `-flto`, only direct calls rely on the attribute. Virtual
-calls and calls through a pointer don't. The mangled name of a C++ function
-that takes a pointer to a `__saveallregs` function includes the attribute.
+Calls through a pointer and virtual calls don't rely on it.
 
 ## Arguments in registers
 
