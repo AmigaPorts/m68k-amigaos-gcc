@@ -1979,14 +1979,10 @@ $(BUILD)/ixemul/_done: $(PROJECTS)/ixemul/configure $(IXEMUL_FILES) $(BUILD)/gcc
 	echo "done" >$@
 
 # All of ixemul: also the libraries for the other CPUs, the utilities and the man pages.
-# - ZONEINFO=: the timezone database is compiled by a zic built for the target.
-# - ixemul 80.3's make install needs the chmod and the empty directory, and its utilities -O2:
-#   ixpipe-handler isn't linked with libgcc, whose division it calls at -Os.
+# ZONEINFO=: the timezone database is compiled by a zic built for the target.
 .PHONY: ixemul-full
 ixemul-full: $(BUILD)/ixemul/_done
-	$(L0)"make ixemul-full"$(L1) $(MAKE) -C $(BUILD)/ixemul LDFLAGS=-mcrt=ixemul UTIL_CFLAGS="-O2 -fomit-frame-pointer" ZONEINFO= $(L2)
-	chmod +x $(BUILD)/ixemul/mkinstalldirs
-	mkdir -p $(BUILD)/ixemul/utils/zoneinfo
+	$(L0)"make ixemul-full"$(L1) $(MAKE) -C $(BUILD)/ixemul LDFLAGS=-mcrt=ixemul ZONEINFO= $(L2)
 	$(L0)"install ixemul-full"$(L1) $(MAKE) -C $(BUILD)/ixemul install $(L2)
 	rm -f $(addprefix $(IXEMUL_PREFIX)/include/,$(IXEMUL_COMPILER_HEADERS))
 
