@@ -125,7 +125,8 @@ ls -l *-nix20 *-nix13 *-library *-newlib *-clib2 *-ixemul
 | UTF-8 | no | no | no | yes[^utf8] |
 | threads | `-pthread`, but stdio isn't thread-safe | `-pthread`, with a thread-safe C library | no | no |
 | stack overflow check | no | no | no | no |
-| minimum stack | `__stack`[^stkinit] | no | `__stack` | `__stack_size` |
+| stack usage report | `-Wl,-u___checkstack` | no | `ixstack -s` | no |
+| minimum stack (see [stack.md](stack.md#a-minimum-in-the-program)) | `__stack` with `__stkinit()` | no | `__stack` | `__stack_size` |
 | C++ | yes | yes | mostly broken | yes |
 | Workbench startup | yes | yes | yes | yes |
 
@@ -133,12 +134,6 @@ ls -l *-nix20 *-nix13 *-library *-newlib *-clib2 *-ixemul
 [^ldio]: `printf()` and `scanf()` convert `long double` through `double`, so `%Lf` has only 17 significant digits.
 [^utf8]: when the locale name given to `setlocale()` contains `UTF-8`.
 [^tz]: set by the program with `setenv()`: newlib's `getenv()` doesn't see AmigaDOS variables.
-[^stkinit]: only if the program also references `__stkinit`: see [libnix](#libnix).
-
-The minimum stack is checked at startup: if the program gets less than the
-variable says, it moves to a larger stack. The stack is neither checked nor
-extended while the program runs: the compiler has no `-mstackcheck` or
-`-mstackextend`.
 
 C++'s standard library has `std::wstring`, but no wide streams such as
 `std::wcout`, no `std::to_wstring()`, and none of the C library's wide
@@ -219,7 +214,7 @@ testsuites, so every compiler change is tested on it; its own tests run with
 
 | variable | default | effect |
 |---|---|---|
-| `unsigned long __stack` | none | the minimum stack size: a larger stack is allocated at startup if the program gets less. It takes effect only if the program also references `__stkinit`, for example with `void *keep_stkinit = __stkinit;` after declaring `extern void __stkinit(void);` |
+| `unsigned long __stack` | none | the minimum stack size: a larger stack is allocated at startup if the program gets less. It takes effect only if the program also references `__stkinit()`: see [stack.md](stack.md#a-minimum-in-the-program) |
 | `const char *__stdiowin` | `"CON://///AUTO/CLOSE/WAIT"` | the console window for a program started from Workbench; none with `-mcrt=nix13` |
 | `unsigned *__BUFSIZE` | 8192 | the buffer size of the files the program opens |
 
@@ -274,8 +269,8 @@ into an empty program, and stdio adds about 9 KB.
 |---|---|---|
 | `const char *__stdiowin` | `"CON://///AUTO/CLOSE/WAIT"` | the console window for a program started from Workbench |
 
-newlib has no setting for the stack size: set it with the `Stack` command
-or in the icon.
+newlib has no setting for the stack size: use a
+[stack cookie](stack.md#a-stack-cookie-for-any-runtime).
 
 ## ixemul
 
