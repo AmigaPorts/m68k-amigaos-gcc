@@ -35,18 +35,18 @@ sources.
 laptop, with the gcc testsuites on the boards marked in [Tested
 configurations](#tested-configurations), and `check-libc-test` on clib2 at
 `-O2`: both groups, and the math one with `-m68020-60 -m68881` too.
-`make check-fast` runs the quick tests, in less than 5 minutes; CI runs them
-on every build.
+`make check-fast check-gcc-fast` runs the quick tests, in less than 5
+minutes; CI runs them on every build.
 
 `make check` runs `check-fast` and two groups, each of which can also run
-alone:
+alone. With `make -j`, the three run side by side:
 
 | group | runs |
 |---|---|
 | `check-libc` | `check-newlib`, `check-libnix` and `check-libc-test` |
-| `check-gcc` | `check-gcc-c` and `check-gcc-c++` |
+| `check-gcc` | `check-gcc-fast` (`check-gcc-amigaos` and `check-gcc-m68k`), `check-gcc-c` and `check-gcc-c++`, one at a time |
 
-| target | `check` | `check-fast` | what |
+| target | `check` | `check-fast` or `check-gcc-fast` | what |
 |---|---|---|---|
 | `check-gcc-amigaos` | yes | yes | gcc's AmigaOS target tests (`amigaos.exp`) |
 | `check-gcc-m68k` | yes | yes | gcc's tests for any m68k target (`m68k.exp`) |
@@ -65,8 +65,9 @@ alone:
 | `check-shell` | yes | yes | shellcheck on the shell scripts of `scripts/` and `.github/scripts/` |
 | `check-python` | | | [ruff](https://docs.astral.sh/ruff/) on the Python scripts of `scripts/` and `.github/scripts/`; it needs ruff installed |
 
-Run the gcc testsuite targets one at a time, not together in one `make -j`
-or in two shells on the same build tree: they share `gcc.sum`.
+Run the gcc testsuite targets one at a time, as `check-gcc` does, not
+together in one `make -j` or in two shells on the same build tree: they
+share `gcc.sum`.
 
 The tests run under the volamos in `$PREFIX/bin`, which a check installs if
 it is missing. `SIM=` runs every check under another one, such as a local
