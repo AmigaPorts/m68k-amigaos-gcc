@@ -538,8 +538,9 @@ help:
 	echo "make package-lha         package the prefix folder as an .lha archive"
 	echo "make volamos             install the volamos simulator used by the testsuite"
 	echo "make check               run the pre-release tests (doc/testing.md)"
-	echo "make check-fast          run the quick tests, which CI runs on every build"
-	echo "make check-gcc           run make check's gcc testsuites"
+	echo "make check-fast          run the quick tests; with check-gcc-fast, what CI runs on every build"
+	echo "make check-gcc-fast      run gcc's quick testsuites, amigaos.exp and m68k.exp"
+	echo "make check-gcc           run make check's gcc testsuites, check-gcc-fast too"
 	echo "make check-libc          run make check's C runtime tests and libc-test"
 	echo "make check-<suite>       run one testsuite: gcc-amigaos, gcc-m68k, gcc-c, gcc-c++, newlib, libnix, libc-test, examples, ..."
 	echo "make update              perform git pull for all targets"
@@ -2122,25 +2123,25 @@ check-gcc-libs:
 		echo "The target libraries are older than gcc: run make libgcc first" >&2; exit 1; \
 	fi
 
-# The quick tests, which CI runs on every build and check starts with.
+# The quick tests, which CI runs on every build with check-gcc-fast.  Each uses its own
+# directories, so make -j runs them side by side.
 .PHONY: check-fast
-check-fast:
-	$(MAKE) --no-print-directory check-shell
-	$(MAKE) --no-print-directory check-multilib
-	$(MAKE) --no-print-directory check-binutils
-	$(MAKE) --no-print-directory check-sfdc
-	$(MAKE) --no-print-directory check-gcc-amigaos
-	$(MAKE) --no-print-directory check-gcc-m68k
-	$(MAKE) --no-print-directory check-libpthread
-	$(MAKE) --no-print-directory check-examples
+check-fast: check-shell check-multilib check-binutils check-sfdc check-libpthread check-examples
 
-# The gcc testsuites of make check.  They run sequentially: they drive check-gcc-c in the same
-# build tree, sharing gcc.sum and testsuite/gcc-parallel, so they must not run at the same time.
+# The gcc testsuites drive check-gcc-c in the same build tree, sharing gcc.sum and
+# testsuite/gcc-parallel, so they run one at a time: check-gcc-fast, the quick ones, then the
+# rest of check-gcc.
 # volamos/-mcrt=nix20/-m68020-60/-m68881/-fbaserel32 covers 68020 code with FPU instructions on
 # a4-relative data in one run, and volamos/-mcrt=newlib/-m68060 newlib, the soft-float 68020
 # multilib and code for the 68060, which lacks some 68020 instructions.
+.PHONY: check-gcc-fast
+check-gcc-fast:
+	$(MAKE) --no-print-directory check-gcc-amigaos
+	$(MAKE) --no-print-directory check-gcc-m68k
+
 .PHONY: check-gcc
 check-gcc:
+	$(MAKE) --no-print-directory check-gcc-fast
 	$(MAKE) --no-print-directory check-gcc-c
 	$(MAKE) --no-print-directory check-gcc-c board=volamos/-mcrt=ixemul/-m68020-60/-m68881
 	$(MAKE) --no-print-directory check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881/-fbaserel32
@@ -2161,12 +2162,12 @@ check-libc:
 	$(MAKE) --no-print-directory check-libc-test libc-test-crt=newlib libc-test-group=functional libc-test-cflags="-O2 -m68020-60 -m68881 -ffloat-store"
 	$(MAKE) --no-print-directory check-libc-test libc-test-crt=nix20 libc-test-group=functional libc-test-cflags="-O2"
 
-# What a release must pass; the release workflow runs it.
+# What a release must pass; the release workflow runs it.  With make -j the three groups run side
+# by side.  check-libc and check-gcc run their tests in sub-makes, so what those share is built
+# here first, once.
 .PHONY: check
-check:
-	$(MAKE) --no-print-directory check-fast
-	$(MAKE) --no-print-directory check-libc
-	$(MAKE) --no-print-directory check-gcc
+check: check-fast check-libc check-gcc
+check-libc check-gcc: $(MIN_IF_MISSING) $(SIM_PREREQ)
 
 # The gas and ld dump tests for the hunk target run on the build machine under DejaGnu.
 # The gas m68k tests written for ELF expect % register syntax and fail on this target,
@@ -2265,9 +2266,10 @@ check-sfdc: $(MIN_IF_MISSING) $(BUILD)/sfdc/_done
 	  CC=$(PREFIX)/bin/$(TARGET)-gcc OUT=$(BUILD)/sfdc/test-out$(L2)
 
 # Build libpthread's regression programs for each multilib, check what they
-# link, and run under volamos the ones that pass there.
+# link, and run under volamos the ones that pass there.  They link with the
+# target libraries of min, libatomic among them.
 .PHONY: check-libpthread
-check-libpthread: $(BUILD)/libpthread/_done $(SIM_PREREQ)
+check-libpthread: $(MIN_IF_MISSING) $(BUILD)/libpthread/_done $(SIM_PREREQ)
 	set -o pipefail; if grep -q '^check:' $(BUILD)/libpthread/Makefile.m68k-amigaos; then \
 	  $(MAKE) --no-print-directory -C $(BUILD)/libpthread -f Makefile.m68k-amigaos check \
 	    CC=$(PREFIX)/bin/$(TARGET)-gcc CXX=$(PREFIX)/bin/$(TARGET)-g++ \

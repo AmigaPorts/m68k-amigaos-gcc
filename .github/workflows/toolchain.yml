@@ -222,7 +222,7 @@ jobs:
             || needs.refs.outputs.label == 'ci-check-newlib' && 'check-newlib'
             || needs.refs.outputs.label == 'ci-check-threads' && 'check-gcc-amigaos check-libnix check-libpthread check-newlib'
             || format('all-dist package check-gdb-libpython {0}{1}{2}',
-                      inputs.run_testsuite && 'check' || 'check-fast',
+                      inputs.run_testsuite && 'check' || 'check-fast check-gcc-fast',
                       inputs.run_cxx_testsuite && ' check-gcc-c++' || '',
                       (inputs.simulator || 'volamos') == 'vamos' && ' board=vamos' || '') }}
       AMITOOLS_GIT: ${{ inputs.amitools_git || 'git+https://github.com/AmigaPorts/amitools.git' }}

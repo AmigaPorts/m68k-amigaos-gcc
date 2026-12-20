@@ -48,7 +48,7 @@ The words after `make` go to make as they are. Without `make`, the platform
 builds the whole distribution and runs the fast tests:
 
 ```
-make all-dist package check-gdb-libpython check-fast
+make all-dist package check-gdb-libpython check-fast check-gcc-fast
 ```
 
 `/ci` alone lists the platforms.
