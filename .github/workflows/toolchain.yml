@@ -345,8 +345,7 @@ jobs:
           $HOME/amitools-venv/bin/pip install "amitools[vamos] @ $AMITOOLS_GIT"
           echo "$HOME/amitools-venv/bin" >> "$GITHUB_PATH"
 
-      # One make per target, in order, stopping at the first that fails;
-      # the gcc testsuites share gcc.sum, so they must not run in parallel.
+      # One make per target, in order, stopping at the first that fails.
       # VAR=value words go to every target.
       - name: make ${{ env.MAKE_ARGS }}
         run: |

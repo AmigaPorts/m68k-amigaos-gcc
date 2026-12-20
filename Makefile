@@ -2095,11 +2095,16 @@ export DEJAGNU ?= $(CURDIR)/dejagnu-site.exp
 export IXEMUL_LIBS ?= $(BUILD)/ixemul/library/68000/soft-float/amigaos
 export IXEMUL_FPU_LIBS ?= $(BUILD)/ixemul/library/68020/68881/amigaos
 
-# Directory where dejagnu writes gcc.sum / gcc.log.
+# Where the results of the C and C++ testsuites go.
 TESTSUITE = $(BUILD)/gcc/gcc/testsuite/gcc
-
-# The C++ testsuite writes into a separate g++ directory.
 CXXTESTSUITE = $(BUILD)/gcc/gcc/testsuite/g++
+
+# Each gcc testsuite run has its own directory, gcc's TESTSUITEDIR, for runtest's files and the
+# test programs, so make -j can run several side by side; its .sum and .log are then copied to
+# $(TESTSUITE) or $(CXXTESTSUITE).  $(call gcc-testsuite,NAME,TOOL) is where runtest writes.
+# The runs start in gcc's gcc/ directory: the top-level Makefile passes no TESTSUITEDIR down.
+gcc-testsuite-dir = testsuite.$(1)
+gcc-testsuite = $(BUILD)/gcc/gcc/$(call gcc-testsuite-dir,$(1))/$(2)
 RUSTTESTSUITE = $(BUILD)/gcc/gcc/testsuite/rust
 # libstdc++'s tests link with the libstdc++ of the directory they run in: the multilib that the
 # board's options select, as libm020/libm881 for board=volamos/-mcrt=newlib/-m68020-60/-m68881.
@@ -2123,30 +2128,40 @@ check-gcc-libs:
 		echo "The target libraries are older than gcc: run make libgcc first" >&2; exit 1; \
 	fi
 
-# The quick tests, which CI runs on every build with check-gcc-fast.  Each uses its own
-# directories, so make -j runs them side by side.
+# What the gcc testsuite runs share in gcc's build tree, made before they start, as several may
+# start at once: the libnix link through which the uninstalled driver's sdk_root finds libnix,
+# and the site.exp that each run copies into its TESTSUITEDIR.  A run that another make starts
+# finds them in place and leaves them alone.
+.PHONY: gcc-testsuite-setup
+gcc-testsuite-setup: $(MIN_IF_MISSING)
+	[ "$$(readlink $(BUILD)/gcc/$(TARGET)/libnix)" = $(PREFIX)/$(TARGET)/libnix ] || \
+	  ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
+	$(MAKE) --no-print-directory -C $(BUILD)/gcc/gcc site.exp
+
+# The quick tests, which CI runs on every build, along with check-gcc-fast.
 .PHONY: check-fast
 check-fast: check-shell check-multilib check-binutils check-sfdc check-libpthread check-examples
 
-# The gcc testsuites drive check-gcc-c in the same build tree, sharing gcc.sum and
-# testsuite/gcc-parallel, so they run one at a time: check-gcc-fast, the quick ones, then the
-# rest of check-gcc.
-# volamos/-mcrt=nix20/-m68020-60/-m68881/-fbaserel32 covers 68020 code with FPU instructions on
-# a4-relative data in one run, and volamos/-mcrt=newlib/-m68060 newlib, the soft-float 68020
-# multilib and code for the 68060, which lacks some 68020 instructions.
+# gcc's quick testsuites.  Each gcc testsuite run has its own TESTSUITEDIR, so these and those of
+# check-gcc run side by side with make -j.
 .PHONY: check-gcc-fast
-check-gcc-fast:
-	$(MAKE) --no-print-directory check-gcc-amigaos
-	$(MAKE) --no-print-directory check-gcc-m68k
+check-gcc-fast: check-gcc-amigaos check-gcc-m68k
+
+# check-gcc-c on more boards. nix20-fbaserel32 covers 68020 code with FPU instructions on
+# a4-relative data, and newlib-68060 covers newlib, the soft-float 68020 multilib and code for
+# the 68060, which lacks some 68020 instructions.
+CHECK_GCC_C_BOARD_TARGETS = check-gcc-c-ixemul check-gcc-c-nix20-fbaserel32 check-gcc-c-newlib-68060
+.PHONY: $(CHECK_GCC_C_BOARD_TARGETS)
+$(CHECK_GCC_C_BOARD_TARGETS): $(MIN_IF_MISSING) $(SIM_PREREQ) gcc-testsuite-setup
+check-gcc-c-ixemul:
+	$(MAKE) --no-print-directory check-gcc-c board=volamos/-mcrt=ixemul/-m68020-60/-m68881
+check-gcc-c-nix20-fbaserel32:
+	$(MAKE) --no-print-directory check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881/-fbaserel32
+check-gcc-c-newlib-68060:
+	$(MAKE) --no-print-directory check-gcc-c board=volamos/-mcrt=newlib/-m68060
 
 .PHONY: check-gcc
-check-gcc:
-	$(MAKE) --no-print-directory check-gcc-fast
-	$(MAKE) --no-print-directory check-gcc-c
-	$(MAKE) --no-print-directory check-gcc-c board=volamos/-mcrt=ixemul/-m68020-60/-m68881
-	$(MAKE) --no-print-directory check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881/-fbaserel32
-	$(MAKE) --no-print-directory check-gcc-c board=volamos/-mcrt=newlib/-m68060
-	$(MAKE) --no-print-directory check-gcc-c++
+check-gcc: check-gcc-fast check-gcc-c $(CHECK_GCC_C_BOARD_TARGETS) check-gcc-c++
 
 # The C runtimes' own tests, and libc-test's of make check.  libc-test passes on clib2: both
 # groups, and the math one with an FPU too.  Its functional group passes on newlib and libnix
@@ -2197,14 +2212,14 @@ check-binutils-ld: $(call if-missing,$(BUILD)/binutils/_done,binutils)
 check-gcc-amigaos: gcc-target-exp = gcc.target/m68k/amigaos/amigaos.exp
 check-gcc-m68k: gcc-target-exp = gcc.target/m68k/m68k.exp
 .PHONY: check-gcc-amigaos check-gcc-m68k
-check-gcc-amigaos check-gcc-m68k: check-gcc-%: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
-	@ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
-	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/gcc check-gcc-c "RUNTESTFLAGS=--target_board=$(board) $(gcc-target-exp)$(RUNTEST_SIM)"$(L2)
-	@cp -f $(TESTSUITE)/gcc.sum $(TESTSUITE)/gcc-$*.sum; cp -f $(TESTSUITE)/gcc.log $(TESTSUITE)/gcc-$*.log
-	@{ echo '----- $*.exp -----'; grep '^# of' $(TESTSUITE)/gcc-$*.sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(TESTSUITE)/gcc-$*.sum || true; } | tee $@.summary.txt
-	@echo "results: $(TESTSUITE)/gcc-$*.{sum,log}"
-	@test ! -f $(PROJECTS)/gcc/gcc/testsuite/$(gcc-target-exp) || grep -q '^# of expected passes' $(TESTSUITE)/gcc-$*.sum
-	@! grep -qE '^(FAIL|ERROR|XPASS)' $(TESTSUITE)/gcc-$*.sum
+check-gcc-amigaos check-gcc-m68k: check-gcc-%: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ) gcc-testsuite-setup
+	$(L0)"$@$(check-gcc-c-board)"$(L1)$(MAKE) -C $(BUILD)/gcc/gcc check-gcc TESTSUITEDIR=$(call gcc-testsuite-dir,$*$(check-gcc-c-board)) "RUNTESTFLAGS=--target_board=$(board) $(gcc-target-exp)$(RUNTEST_SIM)"$(L2)
+	mkdir -p $(TESTSUITE)
+	cp -f $(call gcc-testsuite,$*$(check-gcc-c-board),gcc)/gcc.sum $(TESTSUITE)/gcc-$*$(check-gcc-c-board).sum; cp -f $(call gcc-testsuite,$*$(check-gcc-c-board),gcc)/gcc.log $(TESTSUITE)/gcc-$*$(check-gcc-c-board).log
+	{ echo '----- $*.exp $(board) -----'; grep '^# of' $(TESTSUITE)/gcc-$*$(check-gcc-c-board).sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(TESTSUITE)/gcc-$*$(check-gcc-c-board).sum || true; } | tee $@$(check-gcc-c-board).summary.txt
+	echo "results: $(TESTSUITE)/gcc-$*$(check-gcc-c-board).{sum,log}"
+	test ! -f $(PROJECTS)/gcc/gcc/testsuite/$(gcc-target-exp) || grep -q '^# of expected passes' $(TESTSUITE)/gcc-$*$(check-gcc-c-board).sum
+	! grep -qE '^(FAIL|ERROR|XPASS)' $(TESTSUITE)/gcc-$*$(check-gcc-c-board).sum
 
 # check-gcc-c runs all of execute.exp, and the gcc.dg tests that need the C library's C99
 # math functions (c99_runtime, or HAVE_C99_RUNTIME from builtins-config.h), which only
@@ -2225,15 +2240,16 @@ check-gcc-c-exp ?= 'execute.exp=*' \
 # The C suites are expected to be clean, so any FAIL, ERROR or XPASS fails the target.
 # UNRESOLVED is tolerated: DejaGnu cannot tell whether the "amiga" object format
 # supports weak symbols, so dg-require-weak tests (20030125-1.c) come out unresolved.
-# On a board other than volamos the results are named after it, so that make check
-# keeps the runs apart, with the slashes dropped: board=volamos/-mcrt=ixemul gives
-# gcc-execute-volamos-mcrt=ixemul.sum and check-gcc-c-volamos-mcrt=ixemul.summary.txt.
+# On a board other than volamos, the gcc testsuite targets (all but check-gcc-rust) name their
+# test directory and results after it, with the slashes dropped, so runs on different boards can
+# run side by side: board=volamos/-mcrt=ixemul gives gcc-execute-volamos-mcrt=ixemul.sum and
+# check-gcc-c-volamos-mcrt=ixemul.summary.txt.
 check-gcc-c-board = $(if $(filter volamos,$(board)),,-$(subst /,,$(board)))
 .PHONY: check-gcc-c
-check-gcc-c: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
-	ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
-	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/gcc check-gcc-c "RUNTESTFLAGS=--target_board=$(board) $(strip $(check-gcc-c-exp))$(RUNTEST_SIM)"$(L2)
-	cp -f $(TESTSUITE)/gcc.sum $(TESTSUITE)/gcc-execute$(check-gcc-c-board).sum; cp -f $(TESTSUITE)/gcc.log $(TESTSUITE)/gcc-execute$(check-gcc-c-board).log
+check-gcc-c: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ) gcc-testsuite-setup
+	$(L0)"$@$(check-gcc-c-board)"$(L1)$(MAKE) -C $(BUILD)/gcc/gcc check-gcc TESTSUITEDIR=$(call gcc-testsuite-dir,execute$(check-gcc-c-board)) "RUNTESTFLAGS=--target_board=$(board) $(strip $(check-gcc-c-exp))$(RUNTEST_SIM)"$(L2)
+	mkdir -p $(TESTSUITE)
+	cp -f $(call gcc-testsuite,execute$(check-gcc-c-board),gcc)/gcc.sum $(TESTSUITE)/gcc-execute$(check-gcc-c-board).sum; cp -f $(call gcc-testsuite,execute$(check-gcc-c-board),gcc)/gcc.log $(TESTSUITE)/gcc-execute$(check-gcc-c-board).log
 	{ echo '----- execute.exp $(board) -----'; grep '^# of' $(TESTSUITE)/gcc-execute$(check-gcc-c-board).sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(TESTSUITE)/gcc-execute$(check-gcc-c-board).sum || true; } | tee $@$(check-gcc-c-board).summary.txt
 	echo "results: $(TESTSUITE)/gcc-execute$(check-gcc-c-board).{sum,log}"
 	grep -q '^# of expected passes' $(TESTSUITE)/gcc-execute$(check-gcc-c-board).sum
@@ -2330,13 +2346,14 @@ check-newlib: $(NEWLIB_CHECKS)
 
 # The full C++ testsuite, slow: about as long as the rest of `check` together.
 .PHONY: check-gcc-c++
-check-gcc-c++: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
-	ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
-	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/gcc check-gcc-c++ "RUNTESTFLAGS=--target_board=$(board)$(RUNTEST_SIM)"$(L2)
-	{ echo '----- c++ -----'; grep '^# of' $(CXXTESTSUITE)/g++.sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(CXXTESTSUITE)/g++.sum || true; } | tee $@.summary.txt
-	echo "results: $(CXXTESTSUITE)/g++.{sum,log}"
-	grep -q '^# of expected passes' $(CXXTESTSUITE)/g++.sum
-	! grep -qE '^(FAIL|ERROR|XPASS)' $(CXXTESTSUITE)/g++.sum
+check-gcc-c++: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ) gcc-testsuite-setup
+	$(L0)"$@$(check-gcc-c-board)"$(L1)$(MAKE) -C $(BUILD)/gcc/gcc check-g++ TESTSUITEDIR=$(call gcc-testsuite-dir,c++$(check-gcc-c-board)) "RUNTESTFLAGS=--target_board=$(board)$(RUNTEST_SIM)"$(L2)
+	mkdir -p $(CXXTESTSUITE)
+	cp -f $(call gcc-testsuite,c++$(check-gcc-c-board),g++)/g++.sum $(CXXTESTSUITE)/g++$(check-gcc-c-board).sum; cp -f $(call gcc-testsuite,c++$(check-gcc-c-board),g++)/g++.log $(CXXTESTSUITE)/g++$(check-gcc-c-board).log
+	{ echo '----- c++ $(board) -----'; grep '^# of' $(CXXTESTSUITE)/g++$(check-gcc-c-board).sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(CXXTESTSUITE)/g++$(check-gcc-c-board).sum || true; } | tee $@$(check-gcc-c-board).summary.txt
+	echo "results: $(CXXTESTSUITE)/g++$(check-gcc-c-board).{sum,log}"
+	grep -q '^# of expected passes' $(CXXTESTSUITE)/g++$(check-gcc-c-board).sum
+	! grep -qE '^(FAIL|ERROR|XPASS)' $(CXXTESTSUITE)/g++$(check-gcc-c-board).sum
 
 # libstdc++'s testsuite runs on a 68020 with an FPU, unless board= names another: its thread
 # tests need more memory than a 68000 addresses.
@@ -2346,8 +2363,7 @@ check-libstdc++: board = volamos/-mcrt=newlib/-m68020-60/-m68881
 # check-libstdc++ check-libstdc++-exp="'conformance.exp=22_locale/*'"
 check-libstdc++-exp ?= conformance.exp
 .PHONY: check-libstdc++
-check-libstdc++: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ)
-	ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
+check-libstdc++: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ) gcc-testsuite-setup
 	rm -rf $(LIBSTDCXXTESTSUITE)/libstdc++.sum $(LIBSTDCXXTESTSUITE)/normal*
 	$(L0)"$@"$(L1)$(MAKE) -C $(LIBSTDCXXTESTSUITE) check-DEJAGNU "RUNTESTFLAGS=--target_board=$(board) $(check-libstdc++-exp)$(RUNTEST_SIM)" || true$(L2)
 	{ echo '----- libstdc++ $(board) -----'; grep '^# of' $(LIBSTDCXXTESTSUITE)/libstdc++.sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(LIBSTDCXXTESTSUITE)/libstdc++.sum || true; } | tee $@.summary.txt
@@ -2400,11 +2416,10 @@ check-gdb-libpython:
 # reports: its standing failures are test bugs on a big-endian ILP32 target
 # and CR+LF output through the simulator's pty.
 .PHONY: check-gcc-rust
-check-gcc-rust: $(BOARD_PREREQ)
-	@ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
+check-gcc-rust: $(BOARD_PREREQ) gcc-testsuite-setup
 	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/gcc check-gcc-rust "RUNTESTFLAGS=--target_board=$(board)$(RUNTEST_SIM)"$(L2)
-	@{ echo '----- rust -----'; grep '^# of' $(RUSTTESTSUITE)/rust.sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(RUSTTESTSUITE)/rust.sum || true; } | tee $@.summary.txt
-	@echo "results: $(RUSTTESTSUITE)/rust.{sum,log}"
+	{ echo '----- rust -----'; grep '^# of' $(RUSTTESTSUITE)/rust.sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(RUSTTESTSUITE)/rust.sum || true; } | tee $@.summary.txt
+	echo "results: $(RUSTTESTSUITE)/rust.{sum,log}"
 
 # make check in each example, with the installed toolchain.
 # With -j they run in parallel, each logged to its own file in log/.
