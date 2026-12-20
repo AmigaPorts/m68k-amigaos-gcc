@@ -44,7 +44,7 @@ alone. With `make -j`, the three run side by side:
 | group | runs |
 |---|---|
 | `check-libc` | `check-newlib`, `check-libnix` and `check-libc-test` |
-| `check-gcc` | `check-gcc-fast` (`check-gcc-amigaos` and `check-gcc-m68k`), `check-gcc-c` and `check-gcc-c++`, one at a time |
+| `check-gcc` | `check-gcc-fast` (`check-gcc-amigaos` and `check-gcc-m68k`), `check-gcc-c` on four boards and `check-gcc-c++` |
 
 | target | `check` | `check-fast` or `check-gcc-fast` | what |
 |---|---|---|---|
@@ -65,9 +65,11 @@ alone. With `make -j`, the three run side by side:
 | `check-shell` | yes | yes | shellcheck on the shell scripts of `scripts/` and `.github/scripts/` |
 | `check-python` | | | [ruff](https://docs.astral.sh/ruff/) on the Python scripts of `scripts/` and `.github/scripts/`; it needs ruff installed |
 
-Run the gcc testsuite targets one at a time, as `check-gcc` does, not
-together in one `make -j` or in two shells on the same build tree: they
-share `gcc.sum`.
+Each gcc testsuite run works in a directory of its own,
+`build-*/gcc/gcc/testsuite.<name>`, so `make -j` runs them side by side;
+the `.sum` and `.log` files are then copied to `testsuite/gcc/` and
+`testsuite/g++/`. The same target on the same board, started twice on one
+build tree, shares that directory, and the two runs spoil each other.
 
 The tests run under the volamos in `$PREFIX/bin`, which a check installs if
 it is missing. `SIM=` runs every check under another one, such as a local

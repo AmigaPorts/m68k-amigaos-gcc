@@ -63,8 +63,8 @@ make all-dist package check-gdb-libpython check-fast check-gcc-fast
 
 `make` works on Linux and macOS.
 
-A job runs its targets one after the other, because the gcc testsuites
-share `gcc.sum`, and stops at the first that fails. A check target builds
+A job runs its targets one after the other, each with `make -j`, and stops
+at the first that fails. A check target builds
 what it tests when it is missing. Any `VAR=value` word, such as `board=`, is
 passed to every target.
 
