@@ -97,15 +97,17 @@ proc sim_spawn { dest cmdline args } {
 	&& [string match "*-fstrub*" $flags]} {
 	regsub -- { --sanitize} $simflags "" simflags
     }
-    # A -fprofile-arcs or -fprofile-generate test reads the .gcda file at
-    # the object's absolute path on the host, which is below the test
-    # directory.  Only that directory is a volume, GCDA:, and libgcov
-    # (AmigaPorts/gcc#263) strips its path from the object's and writes
-    # below GCDA: instead: the same host file.  --cwd SYS: keeps the current
-    # directory where it was; the first -V volume would otherwise take it.
+    # The test runs in its runtest's own directory, so tests running in
+    # parallel can't overwrite each other's files.  T: is in RAM:, which
+    # volamos makes for each run.
+    #
+    # A -fprofile-arcs or -fprofile-generate test reads its .gcda file at the
+    # object's absolute host path, below the test directory.  The board maps
+    # that directory as GCDA:, and libgcov (AmigaPorts/gcc#263) replaces the
+    # directory in the object's path with GCDA:, which is the same host file.
     set dir [pwd]
     set strip [expr {[llength [file split $dir]] - 1}]
-    append simflags " -V GCDA:$dir --cwd SYS: --var GCOV_PREFIX=GCDA: --var GCOV_PREFIX_STRIP=$strip"
+    append simflags " -V GCDA:$dir --cwd GCDA: --var GCOV_PREFIX=GCDA: --var GCOV_PREFIX_STRIP=$strip"
     return [eval remote_spawn host \{ $sim $simflags $cmdline \} $args]
 }
 
