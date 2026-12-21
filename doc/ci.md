@@ -5,12 +5,11 @@ Part of the [Amiga GCC Development Manual](devel.md).
 The toolchain is built and tested by GitHub Actions in this repository:
 `.github/workflows/toolchain.yml` does the work, `ci-command.yml` handles
 `/ci` comments and `release.yml` builds releases. Nothing builds on a plain
-push. A build starts in one of four ways:
+push. A build starts in one of three ways:
 
 | trigger | what it builds |
 |---|---|
 | a `/ci` comment on a pull request | the pull request, on the platforms and make targets the comment names |
-| a `ci-*` label on a pull request | the pull request, as the label says |
 | "Run workflow" (a dispatch) | any branch, with the inputs given |
 | pushing a `v*` tag | a release |
 
@@ -75,31 +74,12 @@ passed to every target.
 - **Who.** Only owners, members and collaborators can start a build.
 - **Which workflows.** `/ci` always runs the workflows on `master`, as
   GitHub does for every comment-triggered workflow. A pull request that
-  changes the workflows themselves is not tested by `/ci`: use a label or
-  a dispatch for it.
+  changes the workflows themselves is not tested by `/ci`: dispatch a run
+  on its branch, which uses the branch's workflows.
 - **The parser** is `.github/scripts/ci-command.py`. To see what a comment
   would do: `echo '/ci linux-arm make check-gcc-c' | .github/scripts/ci-command.py --dry-run`.
 
-## Labels
-
-A `ci-*` label on a pull request builds it with the pull request's own
-workflows, so it is the way to test a change to them. Remove and re-add a
-label to rebuild after a push. The platform labels are the `/ci` platforms
-above (`ci-linux`, `ci-linux-arm`, ...), without `make`. Each `ci-check-*`
-label runs one testsuite on `linux-arm`, except `ci-check-threads`, which runs
-the thread tests:
-
-| label | same as |
-|---|---|
-| `ci-check-c` | `/ci linux-arm make check-gcc-c` |
-| `ci-check-c-fpu` | `/ci linux-arm make check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881` |
-| `ci-check-c-ixemul` | `/ci linux-arm make check-gcc-c board=volamos/-mcrt=ixemul/-m68020-60/-m68881` |
-| `ci-check-c-newlib` | `/ci linux-arm make check-gcc-c board=volamos/-mcrt=newlib` |
-| `ci-check-c++` | `/ci linux-arm make check-gcc-c++` |
-| `ci-check-c++-baserel32` | `/ci linux-arm make check-gcc-c++ board=volamos/-mcrt=nix20/-m68020-60/-fbaserel32` |
-| `ci-check-c++-newlib` | `/ci linux-arm make check-gcc-c++ board=volamos/-mcrt=newlib` |
-| `ci-check-newlib` | `/ci linux-arm make check-newlib` |
-| `ci-check-threads` | `/ci linux-arm make check-gcc-amigaos check-libnix check-libpthread check-newlib` |
+## Claude review
 
 The `claude-review` label has Claude review the pull request, with inline
 comments; remove and re-add it for another review after a push.
@@ -138,9 +118,8 @@ it the run only says so.
 
 ## Module repositories
 
-A module repository (AmigaPorts/gcc and AmigaPorts/libnix today) has two
-small workflows that call this repository's: `ci-label.yml` for the labels
-and `ci-command.yml` for `/ci` comments. Labels and `/ci` comments on its
+A module repository (AmigaPorts/gcc and AmigaPorts/libnix today) has a
+small `ci-command.yml` that calls this repository's. `/ci` comments on its
 pull requests build this repository's `master` with the module's pull
 request, as merged into its base, swapped in for the module. That swap is
 the `repos` input, `module=URL#ref`. For example,
@@ -150,8 +129,8 @@ A gcc pull request builds the toolchain for its own branch: one against
 
 ## Results
 
-The `/ci make` and `ci-check-*` runs use the same make targets and boards
-as a local test, so a failure reproduces with the same command, for example
+`/ci ... make` and dispatched runs use the same make targets and boards as
+a local test, so a failure reproduces with the same command, for example
 `make check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881`: see [testing.md](testing.md).
 
 A run's summary page shows the module revisions it built, the commit, and

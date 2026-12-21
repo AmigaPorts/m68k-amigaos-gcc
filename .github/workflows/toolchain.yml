@@ -1,7 +1,6 @@
-# Builds and tests the whole toolchain, for a ci-* label on a pull request
-# here or in a module repository (its ci-label.yml), a /ci comment
-# (ci-command.yml), a dispatch, or a release (release.yml).  How to use it,
-# with the labels and what they build: doc/ci.md.
+# Builds and tests the whole toolchain, for a /ci comment on a pull request
+# here or in a module repository (ci-command.yml), a dispatch, or a release
+# (release.yml).  How to use it: doc/ci.md.
 
 name: Bootstrap toolchain
 
@@ -61,7 +60,7 @@ on:
       amitools_git:
         type: string
         default: git+https://github.com/AmigaPorts/amitools.git
-      # empty, so a module repo's ci-* label picks the runner as here
+      # empty, so a /ci platform picks the runner as here
       runner:
         type: string
         default: ""
@@ -84,19 +83,15 @@ on:
       checkout_ref:
         type: string
         default: ""
-      # the ci-* label to build, as if the pull request had been labelled
-      # with it: set by ci-command.yml for a /ci comment
-      ci_label:
+      # the /ci platform to build, as ci-<platform>: set by ci-command.yml
+      platform:
         type: string
         default: ""
-      # make arguments to run instead of the tests a label picks: the
+      # make arguments to run instead of the default build and tests: the
       # targets build what they need.  From /ci ... make ..., or a dispatch
       make_args:
         type: string
         default: ""
-  # the ci-* labels in the refs job below; doc/ci.md describes them
-  pull_request:
-    types: [labeled]
 
 jobs:
   # What to build is decided once, here, and shared as the .repos of the
@@ -104,40 +99,30 @@ jobs:
   # a module branch could move between them.  A release pins every module to
   # the tag that release-tag made in it, named after this repository's; a
   # module without the tag fails the clone.
-  # The ci-* label, from the pull request event or a /ci comment, is
-  # resolved here too, and the jobs below read it as needs.refs.outputs.label:
-  # empty for a dispatch or a release, which build everything.  An unknown
-  # label (any other label put on a pull request) builds nothing.
-  # ci-command.yml takes its /ci targets from the double-quoted ci- labels
-  # here, on master: keep every other ci- name in this file unquoted.
+  # This job also checks the /ci platform.  The jobs below read it as
+  # needs.refs.outputs.platform, which is empty for a dispatch or a release:
+  # those build everything.  ci-command.py takes the platforms from the
+  # double-quoted ci- names here, on master: keep every other ci- name in
+  # this file unquoted.
   refs:
     name: Select module refs
     if: >-
-      (inputs.ci_label || github.event.label.name) == '' ||
+      inputs.platform == '' ||
       contains(fromJSON('[
                  "ci-linux",
                  "ci-linux-x86",
                  "ci-linux-arm",
                  "ci-macos",
                  "ci-amigaos",
-                 "ci-mingw",
-                 "ci-check-c",
-                 "ci-check-c-fpu",
-                 "ci-check-c-ixemul",
-                 "ci-check-c++",
-                 "ci-check-c++-baserel32",
-                 "ci-check-c-newlib",
-                 "ci-check-c++-newlib",
-                 "ci-check-newlib",
-                 "ci-check-threads"
+                 "ci-mingw"
                ]'),
-               inputs.ci_label || github.event.label.name)
+               inputs.platform)
     runs-on: ubuntu-24.04
-    # the ref the jobs below check out: a pull request builds GitHub's
-    # merge of it into its base, refs/pull/N/merge, which is the event's
-    # own ref for a label here and checkout_ref for a /ci comment
+    # the ref the jobs below check out: checkout_ref for a /ci comment
+    # (GitHub's merge of the pull request into its base, refs/pull/N/merge),
+    # else the event's ref
     outputs:
-      label: ${{ inputs.ci_label || github.event.label.name }}
+      platform: ${{ inputs.platform }}
       checkout_ref: ${{ inputs.checkout_ref || github.ref }}
       # the pull request heads the pending status went to, if any
       pr_heads: ${{ steps.pr-status.outputs.heads }}
@@ -186,41 +171,31 @@ jobs:
           include-hidden-files: true
 
   build:
-    # each ci-* label starts its own run of this job: name it after the
-    # label, or a PR's checks list keeps only the latest of them
-    name: build (${{ needs.refs.outputs.label || github.event_name }}${{ inputs.make_args != '' && format(' make {0}', inputs.make_args) || '' }})
+    # each /ci line starts its own run of this job: name it after the
+    # platform, or a PR's checks list keeps only the latest of them
+    name: build (${{ needs.refs.outputs.platform || github.event_name }}${{ inputs.make_args != '' && format(' make {0}', inputs.make_args) || '' }})
     needs: refs
     outputs:
       package_filename: ${{ steps.package.outputs.filename }}
-    # every label but ci-mingw, which cross-builds from a container
-    if: needs.refs.outputs.label != 'ci-mingw'
+    # every platform but ci-mingw, which cross-builds from a container
+    if: needs.refs.outputs.platform != 'ci-mingw'
     # the testsuites run on arm64, whose 4 vCPUs build and test faster
     runs-on: >-
       ${{ inputs.runner
-          || (needs.refs.outputs.label == 'ci-macos' && 'macos-15')
-          || (needs.refs.outputs.label == 'ci-linux' && 'ubuntu-24.04-arm')
-          || (needs.refs.outputs.label == 'ci-linux-arm' && 'ubuntu-24.04-arm')
-          || (startsWith(needs.refs.outputs.label, 'ci-check') && 'ubuntu-24.04-arm')
+          || (needs.refs.outputs.platform == 'ci-macos' && 'macos-15')
+          || (needs.refs.outputs.platform == 'ci-linux' && 'ubuntu-24.04-arm')
+          || (needs.refs.outputs.platform == 'ci-linux-arm' && 'ubuntu-24.04-arm')
           || 'ubuntu-24.04' }}
     timeout-minutes: 300
     env:
       # What the job runs, as make arguments: a /ci comment's or a
-      # dispatch's, else the label's, else (a release, a dispatch without
-      # them, and the platform labels) the whole distribution and the fast
-      # tests, or make check with run_testsuite.  The gcc testsuites run on
-      # volamos, or on vamos for comparison (simulator=vamos)
+      # dispatch's, else (a release, a dispatch without them, and /ci
+      # without make) the whole distribution and the fast tests, or make
+      # check with run_testsuite.  The gcc testsuites run on volamos, or on
+      # vamos for comparison (simulator=vamos)
       SIMULATOR: ${{ inputs.simulator || 'volamos' }}
       MAKE_ARGS: >-
         ${{ inputs.make_args
-            || needs.refs.outputs.label == 'ci-check-c' && 'check-gcc-c'
-            || needs.refs.outputs.label == 'ci-check-c-fpu' && 'check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881'
-            || needs.refs.outputs.label == 'ci-check-c-ixemul' && 'check-gcc-c board=volamos/-mcrt=ixemul/-m68020-60/-m68881'
-            || needs.refs.outputs.label == 'ci-check-c-newlib' && 'check-gcc-c board=volamos/-mcrt=newlib'
-            || needs.refs.outputs.label == 'ci-check-c++' && 'check-gcc-c++'
-            || needs.refs.outputs.label == 'ci-check-c++-baserel32' && 'check-gcc-c++ board=volamos/-mcrt=nix20/-m68020-60/-fbaserel32'
-            || needs.refs.outputs.label == 'ci-check-c++-newlib' && 'check-gcc-c++ board=volamos/-mcrt=newlib'
-            || needs.refs.outputs.label == 'ci-check-newlib' && 'check-newlib'
-            || needs.refs.outputs.label == 'ci-check-threads' && 'check-gcc-amigaos check-libnix check-libpthread check-newlib'
             || format('all-dist package check-gdb-libpython {0}{1}{2}',
                       inputs.run_testsuite && 'check' || 'check-fast check-gcc-fast',
                       inputs.run_cxx_testsuite && ' check-gcc-c++' || '',
@@ -425,8 +400,8 @@ jobs:
   build_amigaos:
     name: Build AmigaOS hosted toolchain
     if: >-
-      needs.refs.outputs.label == 'ci-amigaos' ||
-      (needs.refs.outputs.label == '' && inputs.build_hosted && inputs.make_args == '')
+      needs.refs.outputs.platform == 'ci-amigaos' ||
+      (needs.refs.outputs.platform == '' && inputs.build_hosted && inputs.make_args == '')
     # bootstrapped with the cross toolchain the build job just produced, so
     # this exercises the branch's own compiler, assembler and linker rather
     # than a container's copy, and the runner supplies the native compiler
@@ -510,11 +485,11 @@ jobs:
     # best effort until the Canadian-cross path issues are fixed: a failure
     # here must not block the release of the other platforms, but with
     # ci-mingw it is the build that was asked for, so it fails the run
-    continue-on-error: ${{ needs.refs.outputs.label != 'ci-mingw' }}
+    continue-on-error: ${{ needs.refs.outputs.platform != 'ci-mingw' }}
     needs: refs
     if: >-
-      needs.refs.outputs.label == 'ci-mingw' ||
-      (needs.refs.outputs.label == '' && inputs.build_hosted && inputs.make_args == '')
+      needs.refs.outputs.platform == 'ci-mingw' ||
+      (needs.refs.outputs.platform == '' && inputs.build_hosted && inputs.make_args == '')
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     # The first Ubuntu with the UCRT MinGW compilers; no LTS has them yet
@@ -691,7 +666,7 @@ jobs:
   package_windows:
     name: Create Windows installer
     # best effort like build_mingw, except with ci-mingw
-    continue-on-error: ${{ needs.refs.outputs.label != 'ci-mingw' }}
+    continue-on-error: ${{ needs.refs.outputs.platform != 'ci-mingw' }}
     needs: [refs, build_mingw]
     runs-on: windows-2025
     timeout-minutes: 30
