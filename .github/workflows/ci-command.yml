@@ -73,7 +73,7 @@ jobs:
     cache-mode: write
     uses: AmigaPorts/m68k-amigaos-gcc/.github/workflows/toolchain.yml@master
     with:
-      ci_label: ${{ matrix.label }}
+      platform: ${{ matrix.platform }}
       make_args: ${{ matrix.make_args }}
       gcc_version: ${{ needs.command.outputs.gcc_version || '16.2' }}
       # GitHub's merge of the pull request into its base: this repository

@@ -24,9 +24,10 @@ then the one here that depends on it. Link them with full
 references (`AmigaPorts/gcc#131`), which GitHub turns into links in both
 directions.
 
-Test the change before asking for a review: comment `/ci` on the PR,
-or label it (see [ci.md](ci.md)). The module repositories with CI (`gcc` today)
-build the whole toolchain with the pull request swapped in.
+Test the change before asking for a review: comment `/ci` on the PR, or
+dispatch a run (see [ci.md](ci.md)). The module repositories with CI (`gcc`
+and `libnix` today) build the whole toolchain with the pull request swapped
+in.
 
 ## Commit messages
 

@@ -71,9 +71,8 @@ if env["ASSOCIATION"] not in ("OWNER", "MEMBER", "COLLABORATOR"):
 # Seen: whatever happens next, a reply says.
 gh("api", "-X", "POST", f"repos/{repo}/issues/comments/{env['COMMENT_ID']}/reactions", "-f", "content=rocket")
 
-# The platforms: the ci-* labels of toolchain.yml, but for the ci-check-* ones.
-labels = re.findall(r'"ci-([a-z0-9+-]+)"', (Path(__file__).parent.parent / "workflows" / "toolchain.yml").read_text())
-platforms = [l for l in dict.fromkeys(labels) if not l.startswith("check")]
+# The platforms: the double-quoted ci-* names in toolchain.yml.
+platforms = list(dict.fromkeys(re.findall(r'"ci-([a-z0-9+-]+)"', (Path(__file__).parent.parent / "workflows" / "toolchain.yml").read_text())))
 usage = (f"Usage: `/ci <platform> [<module>=<branch>...] [make <target>... [VAR=value]...]`, one per line.\n\n"
          f"Platforms: `{' '.join(platforms)}`")
 # The modules a <module>=<branch> word can name: default-repos, at the top of
@@ -100,12 +99,12 @@ for line in sys.stdin.read().splitlines():
         repos.append(rest.pop(0))
     if rest and rest[0] != "make":
         fail(f"Did you mean `/ci {' '.join(words[1:2] + repos)} make {shlex.join(rest)}`?\n\n{usage}")
-    jobs.append({"label": "ci-" + platform, "repos": " ".join(repos), "make_args": shlex.join(rest[1:])})
+    jobs.append({"platform": "ci-" + platform, "repos": " ".join(repos), "make_args": shlex.join(rest[1:])})
 if not jobs:
     fail(usage)
 matrix = json.dumps(jobs, separators=(",", ":"))
 # The commit status's name: the comment's /ci lines.
-context = "; ".join(f"/ci {j['label'].removeprefix('ci-')}" + (f" {j['repos']}" if j["repos"] else "")
+context = "; ".join(f"/ci {j['platform'].removeprefix('ci-')}" + (f" {j['repos']}" if j["repos"] else "")
                     + (f" make {j['make_args']}" if j["make_args"] else "")
                     for j in jobs)
 # GitHub rejects a long one: five /ci lines were too many.
@@ -131,7 +130,7 @@ with open(env.get("GITHUB_OUTPUT", "/dev/stdout"), "a") as out:
 # The same comment again updates it.
 gh("api", f"repos/{repo}/statuses/{head}", "-f", "state=pending", "-f", f"context={context}",
    "-f", f"target_url={env['RUN_URL']}")
-builds = "\n".join(f"- On {j['label'].removeprefix('ci-')}"
+builds = "\n".join(f"- On {j['platform'].removeprefix('ci-')}"
                    + (f" with {j['repos']}" if j["repos"] else "") + ": "
                    + (f"`make {j['make_args']}`" if j["make_args"] else "the default build and tests")
                    for j in jobs)
