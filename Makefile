@@ -2240,9 +2240,9 @@ check-gcc-c-exp ?= 'execute.exp=*' \
 # The C suites are expected to be clean, so any FAIL, ERROR or XPASS fails the target.
 # UNRESOLVED is tolerated: DejaGnu cannot tell whether the "amiga" object format
 # supports weak symbols, so dg-require-weak tests (20030125-1.c) come out unresolved.
-# On a board other than volamos, the gcc testsuite targets (all but check-gcc-rust) name their
-# test directory and results after it, with the slashes dropped, so runs on different boards can
-# run side by side: board=volamos/-mcrt=ixemul gives gcc-execute-volamos-mcrt=ixemul.sum and
+# On a board other than volamos, the gcc testsuite targets name their test directory and results
+# after it, with the slashes dropped, so runs on different boards can run side by side:
+# board=volamos/-mcrt=ixemul gives gcc-execute-volamos-mcrt=ixemul.sum and
 # check-gcc-c-volamos-mcrt=ixemul.summary.txt.
 check-gcc-c-board = $(if $(filter volamos,$(board)),,-$(subst /,,$(board)))
 .PHONY: check-gcc-c
@@ -2417,9 +2417,11 @@ check-gdb-libpython:
 # and CR+LF output through the simulator's pty.
 .PHONY: check-gcc-rust
 check-gcc-rust: $(BOARD_PREREQ) gcc-testsuite-setup
-	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/gcc check-gcc-rust "RUNTESTFLAGS=--target_board=$(board)$(RUNTEST_SIM)"$(L2)
-	{ echo '----- rust -----'; grep '^# of' $(RUSTTESTSUITE)/rust.sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(RUSTTESTSUITE)/rust.sum || true; } | tee $@.summary.txt
-	echo "results: $(RUSTTESTSUITE)/rust.{sum,log}"
+	$(L0)"$@$(check-gcc-c-board)"$(L1)$(MAKE) -C $(BUILD)/gcc/gcc check-rust TESTSUITEDIR=$(call gcc-testsuite-dir,rust$(check-gcc-c-board)) "RUNTESTFLAGS=--target_board=$(board)$(RUNTEST_SIM)"$(L2)
+	mkdir -p $(RUSTTESTSUITE)
+	cp -f $(call gcc-testsuite,rust$(check-gcc-c-board),rust)/rust.sum $(RUSTTESTSUITE)/rust$(check-gcc-c-board).sum; cp -f $(call gcc-testsuite,rust$(check-gcc-c-board),rust)/rust.log $(RUSTTESTSUITE)/rust$(check-gcc-c-board).log
+	{ echo '----- rust $(board) -----'; grep '^# of' $(RUSTTESTSUITE)/rust$(check-gcc-c-board).sum || echo '(no tests run)'; grep -E '^(FAIL|ERROR|XPASS)' $(RUSTTESTSUITE)/rust$(check-gcc-c-board).sum || true; } | tee $@$(check-gcc-c-board).summary.txt
+	echo "results: $(RUSTTESTSUITE)/rust$(check-gcc-c-board).{sum,log}"
 
 # make check in each example, with the installed toolchain.
 # With -j they run in parallel, each logged to its own file in log/.
