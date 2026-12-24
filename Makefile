@@ -2073,6 +2073,21 @@ ifeq (,$(board))
 board = volamos
 endif
 
+# A check-* target builds what it tests (min, or just binutils or gcc) when
+# its stamps are missing, so it also works in a fresh tree, as a /ci make
+# comment runs it; an existing build is left alone, even an old one.
+# $(call if-missing,FILES,TARGET) is TARGET if any of FILES is missing.
+if-missing = $(if $(filter-out $(wildcard $(1)),$(1)),$(2))
+
+BINUTILS_IF_MISSING = $(call if-missing,$(BUILD)/binutils/_done,binutils)
+GDB_IF_MISSING = $(call if-missing,$(BUILD)/binutils/_gdb,gdb)
+GCC_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_done,gcc)
+# _libgcc_done comes after binutils, gcc and libnix
+MIN_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_libgcc_done $(BUILD)/ixemul/_done,min)
+# min includes neither of these
+CLIB2_IF_MISSING = $(call if-missing,$(BUILD)/clib2/_done,clib2)
+LIBNIX4_IF_MISSING = $(call if-missing,$(BUILD)/libnix/libb/libnix4.library,libnix4.library)
+
 # SIM= runs every check under another simulator, such as a local volamos
 # build: `make check SIM=/path/to/volamos`.  Without it, the checks run the
 # volamos in $(PREFIX)/bin, installing it first, and a board's
@@ -2108,18 +2123,6 @@ RUSTTESTSUITE = $(BUILD)/gcc/gcc/testsuite/rust
 # board's options select, as libm020/libm881 for board=volamos/-mcrt=newlib/-m68020-60/-m68881.
 board-flags = $(wordlist 2,$(words $(subst /, ,$(board))),$(subst /, ,$(board)))
 LIBSTDCXXTESTSUITE = $(BUILD)/gcc/$(TARGET)/$(shell $(PREFIX)/bin/$(TARGET)-gcc $(board-flags) -print-multi-directory)/libstdc++-v3/testsuite
-
-# A check-* target builds what it tests (min, or just binutils or gcc) when
-# its stamps are missing, so it also works in a fresh tree, as a /ci make
-# comment runs it; an existing build is left alone, even an old one.
-# $(call if-missing,FILES,TARGET) is TARGET if any of FILES is missing.
-if-missing = $(if $(filter-out $(wildcard $(1)),$(1)),$(2))
-
-# _libgcc_done comes after binutils, gcc and libnix
-MIN_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_libgcc_done $(BUILD)/ixemul/_done,min)
-
-# min builds every runtime but clib2, so a check that uses clib2 needs this too
-CLIB2_IF_MISSING = $(call if-missing,$(BUILD)/clib2/_done,clib2)
 
 # The gcc testsuites need the target libraries of the compiler they test, so they refuse to run
 # when the libraries are older than gcc.
@@ -2192,7 +2195,7 @@ check-libc check-gcc: $(MIN_IF_MISSING) $(SIM_PREREQ)
 check-binutils: check-binutils-gas check-binutils-ld
 
 .PHONY: check-binutils-gas
-check-binutils-gas: $(call if-missing,$(BUILD)/binutils/_done,binutils)
+check-binutils-gas: $(BINUTILS_IF_MISSING)
 	@rm -f $(BUILD)/binutils/gas/testsuite/gas.sum
 	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/binutils/gas check "RUNTESTFLAGS=all.exp" || true$(L2)
 	@{ echo '----- gas -----'; grep -E '^(PASS|FAIL|ERROR|XPASS|UNRESOLVED).*[Aa]miga' $(BUILD)/binutils/gas/testsuite/gas.sum 2>/dev/null || echo '(no tests run)'; } | tee $@.summary.txt
@@ -2201,7 +2204,7 @@ check-binutils-gas: $(call if-missing,$(BUILD)/binutils/_done,binutils)
 	@! grep -qE '^(FAIL|ERROR|XPASS|UNRESOLVED).*[Aa]miga' $(BUILD)/binutils/gas/testsuite/gas.sum
 
 .PHONY: check-binutils-ld
-check-binutils-ld: $(call if-missing,$(BUILD)/binutils/_done,binutils)
+check-binutils-ld: $(BINUTILS_IF_MISSING)
 	@rm -f $(BUILD)/binutils/ld/ld.sum
 	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/binutils/ld check "RUNTESTFLAGS=amiga.exp"$(L2)
 	@{ echo '----- ld -----'; grep -E '^(PASS|FAIL|ERROR|XPASS|UNRESOLVED)' $(BUILD)/binutils/ld/ld.sum 2>/dev/null || echo '(no tests run)'; } | tee $@.summary.txt
@@ -2265,7 +2268,7 @@ check-gcc-c: $(MIN_IF_MISSING) check-gcc-libs $(BOARD_PREREQ) gcc-testsuite-setu
 # own default, SYS:, is shared by all its runs.  The libnix4 test runs on the
 # installed libnix4.library, which min doesn't build.
 .PHONY: check-libnix
-check-libnix: $(MIN_IF_MISSING) $(call if-missing,$(BUILD)/libnix/libb/libnix4.library,libnix4.library) $(SIM_PREREQ)
+check-libnix: $(MIN_IF_MISSING) $(LIBNIX4_IF_MISSING) $(SIM_PREREQ)
 	set -o pipefail; $(MAKE) --no-print-directory -B -C $(PROJECTS)/libnix/test check-target \
 	  CROSS_CC=$(PREFIX)/bin/$(TARGET)-gcc SIM=$(SIM_BIN) \
 	  SIMFLAGS="--stack 4K --sanitize --dirty-heap -V TESTS:$(PROJECTS)/libnix/test/build --cwd TESTS:" \
@@ -2444,7 +2447,7 @@ $(CHECK_EXAMPLES): $(MIN_IF_MISSING) $(SIM_PREREQ)
 	  CC=$(PREFIX)/bin/$(TARGET)-gcc CXX=$(PREFIX)/bin/$(TARGET)-g++ \
 	  GDB=$(PREFIX)/bin/$(TARGET)-gdb SFDC=$(SFDC_FOR_BUILD) VOLAMOS=$(SIM_BIN)$(L2)
 
-check-examples-debugging: $(call if-missing,$(BUILD)/binutils/_gdb,gdb)
+check-examples-debugging: $(GDB_IF_MISSING)
 check-examples-networking: $(CLIB2_IF_MISSING)
 
 # libc-test, musl's testsuite: its groups of tests (math, and functional for
@@ -2540,7 +2543,7 @@ MULTI = MODNAME/.: \
 MULTI_DIRS := $(sort $(foreach T,$(MULTI),$(patsubst MODNAME/%,%,$(word 1,$(subst :, ,$(T))))))
 
 .PHONY: check-multilib
-check-multilib: $(call if-missing,$(BUILD)/gcc/_done,gcc)
+check-multilib: $(GCC_IF_MISSING)
 	@driver="$(PREFIX)/bin/$(TARGET)-gcc$(EXEEXT)"; \
 	test -f "$$driver" || { echo "check-multilib: $$driver is not built"; exit 1; }; \
 	want="$(BUILD)/check-multilib.want"; have="$(BUILD)/check-multilib.have"; mkdir -p "$(BUILD)"; \
