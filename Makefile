@@ -2082,9 +2082,7 @@ SIM_BIN = $(or $(SIM),$(VOLAMOS))
 SIM_PREREQ = $(if $(SIM),,$(VOLAMOS))
 
 BOARD_PREREQ = $(if $(filter volamos%,$(board)),$(SIM_PREREQ))
-
-# min builds every runtime but clib2, so a clib2 board builds it if missing, with the libdebug it links.
-BOARD_PREREQ += $(if $(findstring -mcrt=clib2,$(board)),$(call if-missing,$(BUILD)/clib2/_done $(BUILD)/libdebug/_done,clib2 libdebug))
+BOARD_PREREQ += $(if $(findstring -mcrt=clib2,$(board)),$(CLIB2_IF_MISSING))
 
 # Point dejagnu at the in-repo board descriptions in baseboards/ which wire up
 # vamos/volamos as the simulator.
@@ -2119,6 +2117,9 @@ if-missing = $(if $(filter-out $(wildcard $(1)),$(1)),$(2))
 
 # _libgcc_done comes after binutils, gcc and libnix
 MIN_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_libgcc_done $(BUILD)/ixemul/_done,min)
+
+# min builds every runtime but clib2, so a check that uses clib2 needs this too
+CLIB2_IF_MISSING = $(call if-missing,$(BUILD)/clib2/_done,clib2)
 
 # The gcc testsuites need the target libraries of the compiler they test, so they refuse to run
 # when the libraries are older than gcc.
@@ -2444,6 +2445,7 @@ $(CHECK_EXAMPLES): $(MIN_IF_MISSING) $(SIM_PREREQ)
 	  GDB=$(PREFIX)/bin/$(TARGET)-gdb SFDC=$(SFDC_FOR_BUILD) VOLAMOS=$(SIM_BIN)$(L2)
 
 check-examples-debugging: $(call if-missing,$(BUILD)/binutils/_gdb,gdb)
+check-examples-networking: $(CLIB2_IF_MISSING)
 
 # libc-test, musl's testsuite: its groups of tests (math, and functional for
 # printf, scanf, strto*, fnmatch, qsort and the string functions) on one C
@@ -2457,8 +2459,7 @@ libc-test-crt ?= nix20
 libc-test-cflags ?=
 # seconds a test may run before it is killed and counted as failed
 libc-test-timeout ?= 120
-# min doesn't build clib2
-LIBC_TEST_PREREQ = $(if $(filter clib2,$(libc-test-crt)),$(call if-missing,$(BUILD)/clib2/_done $(BUILD)/libdebug/_done,clib2 libdebug))
+LIBC_TEST_PREREQ = $(if $(filter clib2,$(libc-test-crt)),$(CLIB2_IF_MISSING))
 
 # repos-current: a .repos from before libc-test was a module has no line for it
 $(PROJECTS)/libc-test/Makefile: | repos-current
