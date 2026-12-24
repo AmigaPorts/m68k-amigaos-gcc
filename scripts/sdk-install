@@ -150,11 +150,12 @@ install_sdk()
 				run_sfdc --mode=clib --target=m68k-amigaos --output="$prefix/m68k-amigaos/include/clib/${name}_protos.h" "$prefix/m68k-amigaos/lib/sfd/$sfd" || exit 1
 			;;
 			sfdc)
+				# sfdc : <sfd> [<name of the headers, if not the SFD file's>]
 				sfd=${a[1]}
 				file=$(basename "$sfd")
-				name=${file%????}
+				name=${a[2]:-${file%????}}
 				mkdir -p "$prefix/m68k-amigaos/include/proto/"
-				rm "$prefix/m68k-amigaos/include/proto/$name.h"
+				rm -f "$prefix/m68k-amigaos/include/proto/$name.h"
 				run_sfdc --mode=proto --target=m68k-gcc-amigaos --headername="$name" --output="$prefix/m68k-amigaos/include/proto/$name.h" "$prefix/m68k-amigaos/lib/sfd/$sfd" || exit 1
 				mkdir -p "$prefix/m68k-amigaos/include/inline/"
 				run_sfdc --mode=macros --target=m68k-gcc-amigaos --headername="$name" --output="$prefix/m68k-amigaos/include/inline/$name.h" "$prefix/m68k-amigaos/lib/sfd/$sfd" || exit 1
