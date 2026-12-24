@@ -8,8 +8,8 @@ under [bgdbserver](https://github.com/AmigaPorts/bgdbserver). Both are gdb
 servers: they run the program and stop it where gdb asks, and gdb reads the
 symbols and source lines from the executable on the host.
 
-The examples use [examples/debugging](../examples/debugging), a program that
-writes to address 0, the bug Enforcer and MuForce were written to catch.
+The gdb examples use [lawbreaker.c](../examples/debugging/lawbreaker.c), a program
+that writes to address 0, the bug Enforcer and MuForce were written to catch.
 AmigaOS has no memory protection, so the write succeeds and the program keeps
 running:
 
@@ -156,3 +156,60 @@ Line 10 of "lawbreaker.c" starts at address 0x112 <main+10> and ends at 0x11a <m
 
 For an offset in a later hunk, add the address of its section, which
 `m68k-amigaos-objdump -h` lists.
+
+## Logging to the serial port
+
+`kprintf()` writes a message to the Amiga's serial port through exec. It needs
+no console, no file and no C runtime, and it doesn't wait for any task, so it
+also works where `printf()` doesn't: under `Forbid()` and `Disable()`, in
+interrupt servers, and in the init code of libraries and devices.
+
+[logging.c](../examples/debugging/logging.c) wraps it in a `LOG()` macro that
+adds the function and the line, and generates no code unless the program is
+built with `-DDEBUG`:
+
+```c
+LOG("%08lx %s %ld.%ld", library, node->ln_Name,
+    (LONG)library->lib_Version, (LONG)library->lib_Revision);
+```
+
+`kprintf()` is declared in `<clib/debug_protos.h>`, and is in `libdebug`:
+
+```shell
+m68k-amigaos-gcc -mcrt=nix20 -g -Og -DDEBUG -o logging logging.c -ldebug
+```
+
+volamos writes the serial output to stderr:
+
+```console
+$ volamos logging >/dev/null
+main:48: started
+count_libraries:37: 00000C00 dos.library 40.10
+count_libraries:37: 00001300 exec.library 40.10
+count_libraries:37: 00000E60 utility.library 40.10
+main:50: done
+```
+
+On an Amiga, there are two ways to read it:
+
+- On another computer, with a null modem cable and a terminal program set to
+  9600 baud, 8 data bits, no parity and 1 stop bit. An emulator can connect
+  the serial port to the host instead, such as to a TCP port with
+  `serial_port=TCP://127.0.0.1:1234` in an Amiberry configuration.
+- On the Amiga itself, with [Sashimi](https://aminet.net/package/dev/debug/Sashimi),
+  which redirects the output to the shell it runs in. The messages just before
+  a crash can get lost, as Sashimi doesn't get to show them.
+
+The format string is `RawDoFmt()`'s, not `printf()`'s, and gcc doesn't check it:
+
+| to print | use |
+|---|---|
+| `int`, `long`, `LONG` | `%ld`, as `%d` takes a 16-bit `WORD` |
+| a pointer | `%08lx`: there is no `%p` |
+| a string | `%s` |
+| a character | `%lc` |
+| `float`, `double` | not supported |
+
+At 9600 baud, a character takes about a millisecond, and `kprintf()` waits until
+all of them are sent. Messages from code that runs often slow down the program,
+and can hide a timing bug.

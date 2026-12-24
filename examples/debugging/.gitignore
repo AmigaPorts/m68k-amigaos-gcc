@@ -1,4 +1,7 @@
 /lawbreaker
+/logging
 /check.out
 /check-gdb.out
+/check-logging.out
+/check-logging.err
 /volamos.err
