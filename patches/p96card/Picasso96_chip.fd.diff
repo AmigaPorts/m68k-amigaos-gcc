@@ -1,0 +1,8 @@
+--- Picasso96Develop/PrivateInclude/fd/Picasso96_chip.fd
++++ Picasso96Develop/PrivateInclude/fd/Picasso96_chip.fd
+@@ -1,4 +1,4 @@
+-##base _CardBase
++##base _ChipBase
+ ##bias 30
+ ##public
+ InitChip(bi)(a0)
