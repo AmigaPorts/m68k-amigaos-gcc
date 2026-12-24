@@ -1952,10 +1952,6 @@ IXEMUL_LIBRARIES = 68000.soft-float 68020.68881
 IXEMUL_CFLAGS ?= -Os
 IXEMUL_CRT0 = $(addsuffix .o,crt0 bcrt0 gcrt0 lcrt0 mcrt0 rcrt0 scrt0)
 
-# GCC's are used instead: ixemul's <stdarg.h> breaks variadic functions that GCC inlines, and
-# its <float.h> gives long double 53 bits.
-IXEMUL_COMPILER_HEADERS = stddef.h stdarg.h float.h varargs.h math-68881.h
-
 $(BUILD)/ixemul/_done: $(PROJECTS)/ixemul/configure $(IXEMUL_FILES) $(BUILD)/gcc/_libgcc_done $(BUILD)/ndk-include_ndk
 	rm -rf $(BUILD)/ixemul
 	mkdir -p $(BUILD)/ixemul
@@ -1966,7 +1962,7 @@ $(BUILD)/ixemul/_done: $(PROJECTS)/ixemul/configure $(IXEMUL_FILES) $(BUILD)/gcc
 	$(L0)"make ixemul"$(L1) $(MAKE) -C $(BUILD)/ixemul -f toolchain.mk toolchain CPU-FPU-TYPES="$(IXEMUL_LIBRARIES)" && $(MAKE) -C $(BUILD)/ixemul/libsrc $(L2)
 	rm -rf $(IXEMUL_PREFIX)
 	mkdir -p $(addprefix $(IXEMUL_PREFIX)/,lib/libb lib/libb32/libm020 Sys/libs)
-	rsync -a --no-group $(addprefix --exclude=/,$(IXEMUL_COMPILER_HEADERS)) $(BUILD)/ixemul/include/ $(IXEMUL_PREFIX)/include/
+	rsync -a --no-group $(BUILD)/ixemul/include/ $(IXEMUL_PREFIX)/include/
 	cp $(addprefix $(BUILD)/ixemul/libsrc/,$(IXEMUL_CRT0) libc.a libc_p.a) $(IXEMUL_PREFIX)/lib/
 	cp $(BUILD)/ixemul/libsrc/libbc.a $(IXEMUL_PREFIX)/lib/libb/libc.a
 	cp $(BUILD)/ixemul/libsrc/libb32c.a $(IXEMUL_PREFIX)/lib/libb32/libm020/libc.a
@@ -1985,7 +1981,6 @@ $(BUILD)/ixemul/_done: $(PROJECTS)/ixemul/configure $(IXEMUL_FILES) $(BUILD)/gcc
 ixemul-full: $(BUILD)/ixemul/_done
 	$(L0)"make ixemul-full"$(L1) $(MAKE) -C $(BUILD)/ixemul LDFLAGS=-mcrt=ixemul ZONEINFO= $(L2)
 	$(L0)"install ixemul-full"$(L1) $(MAKE) -C $(BUILD)/ixemul install $(L2)
-	rm -f $(addprefix $(IXEMUL_PREFIX)/include/,$(IXEMUL_COMPILER_HEADERS))
 
 # repos-current: a .repos from before ixemul was a module has no line for it
 $(PROJECTS)/ixemul/configure: | repos-current
