@@ -2084,8 +2084,9 @@ GDB_IF_MISSING = $(call if-missing,$(BUILD)/binutils/_gdb,gdb)
 GCC_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_done,gcc)
 # _libgcc_done comes after binutils, gcc and libnix
 MIN_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_libgcc_done $(BUILD)/ixemul/_done,min)
-# min includes neither of these
+# min includes none of these
 CLIB2_IF_MISSING = $(call if-missing,$(BUILD)/clib2/_done,clib2)
+LIBDEBUG_IF_MISSING = $(call if-missing,$(BUILD)/libdebug/_done,libdebug)
 LIBNIX4_IF_MISSING = $(call if-missing,$(BUILD)/libnix/libb/libnix4.library,libnix4.library)
 
 # SIM= runs every check under another simulator, such as a local volamos
@@ -2447,7 +2448,7 @@ $(CHECK_EXAMPLES): $(MIN_IF_MISSING) $(SIM_PREREQ)
 	  CC=$(PREFIX)/bin/$(TARGET)-gcc CXX=$(PREFIX)/bin/$(TARGET)-g++ \
 	  GDB=$(PREFIX)/bin/$(TARGET)-gdb SFDC=$(SFDC_FOR_BUILD) VOLAMOS=$(SIM_BIN)$(L2)
 
-check-examples-debugging: $(GDB_IF_MISSING)
+check-examples-debugging: $(GDB_IF_MISSING) $(LIBDEBUG_IF_MISSING)
 check-examples-networking: $(CLIB2_IF_MISSING)
 
 # libc-test, musl's testsuite: its groups of tests (math, and functional for
