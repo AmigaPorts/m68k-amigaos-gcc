@@ -153,23 +153,6 @@
         "type": "github"
       }
     },
-    "libdebug": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1792263921,
-        "narHash": "sha256-lQXZgMDIukWgAYi+MTO/gr8g4iMt7pBs0POHZGOxQKQ=",
-        "owner": "AmigaPorts",
-        "repo": "libdebug",
-        "rev": "76c7dbfeaac79516117dc810e3ba9b34d5f54a69",
-        "type": "github"
-      },
-      "original": {
-        "owner": "AmigaPorts",
-        "ref": "master",
-        "repo": "libdebug",
-        "type": "github"
-      }
-    },
     "libnix": {
       "flake": false,
       "locked": {
@@ -231,7 +214,6 @@
         "ira": "ira",
         "ixemul": "ixemul",
         "lha": "lha",
-        "libdebug": "libdebug",
         "libnix": "libnix",
         "newlib-cygwin": "newlib-cygwin",
         "nixpkgs": "nixpkgs",

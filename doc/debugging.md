@@ -173,7 +173,8 @@ LOG("%08lx %s %ld.%ld", library, node->ln_Name,
     (LONG)library->lib_Version, (LONG)library->lib_Revision);
 ```
 
-`kprintf()` is declared in `<clib/debug_protos.h>`, and is in `libdebug`:
+`kprintf()` is declared in `<clib/debug_protos.h>`, and is in `libdebug`, which
+works with every C runtime:
 
 ```shell
 m68k-amigaos-gcc -mcrt=nix20 -g -Og -DDEBUG -o logging logging.c -ldebug

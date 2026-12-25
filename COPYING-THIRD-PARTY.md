@@ -12,7 +12,6 @@
 * ixemul: Markus Wild, Rafael W. Luebbert, Leonard Norrgard, Jeff Shepherd, Matthias Fleischer, Hans Verkuil. GNU GENERAL PUBLIC LICENSE V2.
 * lha: LHa for UNIX, Masaru Oki, Tsugio Okamoto, Koji Arai et al, the redistribution terms in its man/lha.man.
 * libc-test: the libc-test authors, MIT License. Used only by the test targets, not installed.
-* libdebug: ?, GNU GENERAL PUBLIC LICENSE V2.
 * libnix: Matthias Fleischer, Gunther Nikl. Public Domain.
 * libpng: Cosmin Truta, Glenn Randers-Pehrson et al, the PNG Reference Library License version 2.
 * NDK3.2: Hyperion, unknown license...
