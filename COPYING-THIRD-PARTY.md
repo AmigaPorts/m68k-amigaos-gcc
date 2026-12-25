@@ -21,6 +21,7 @@
 * vasm: copyright in 2002-2022 by Volker Barthelmann, free for non-commercial purposes.
 * vbcc: copyright in 1995-2022 by Volker Barthelmann, free for non-commercial purposes.
 * vlink: copyright 1995-2022 by Frank Wille, free for non-commercial purposes.
+* volamos: Simon Dick, MIT License or Apache License 2.0, at your choice.
 * zlib: Jean-loup Gailly and Mark Adler, the zlib License.
 
 There are also libraries (SDKs) which can be downloaded and installed. These

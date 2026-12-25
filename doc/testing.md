@@ -15,8 +15,9 @@ Install dejagnu and shellcheck:
 - Fedora: `sudo dnf install dejagnu ShellCheck`
 - macOS: `brew install dejagnu shellcheck`
 
-volamos itself needs nothing: a target that needs it downloads its release
-binary into `$PREFIX/bin` first (`make volamos` does just that).
+volamos itself needs nothing: `make all` installs its release binary in
+`$PREFIX/bin`, and a target that needs it does so first (`make volamos` does
+just that).
 
 ## Running
 
