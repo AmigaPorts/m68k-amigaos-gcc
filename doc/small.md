@@ -8,11 +8,11 @@ size of the rest.
 
 ## The C runtime
 
-[C runtimes](runtimes.md#size) lists the size of the same programs with each
-runtime. libnix (`-mcrt=nix20`, or `-mcrt=nix13` for Kickstart 1.3) produces
-the smallest programs: an empty one is under 2 KB, compared to about 5 KB with
-newlib and 15 KB with clib2. With `-mcrt=library`, programs share most of
-libnix through `libnix4.library`.
+[C runtimes](runtimes.md#size-of-programs) lists the size of the same
+programs with each runtime. libnix (`-mcrt=nix20`, or `-mcrt=nix13` for
+Kickstart 1.3) produces the smallest programs: an empty one is under 2 KB,
+compared to about 5 KB with newlib and 15 KB with clib2. With `-mcrt=library`,
+programs share most of libnix through `libnix4.library`.
 
 ## Options
 
