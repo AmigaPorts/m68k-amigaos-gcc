@@ -531,7 +531,7 @@ help:
 	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library)"
 	echo "make m68k-amigaos-native build all and the sdks to run on AmigaOS, with this toolchain, into NATIVE_PREFIX"
 	echo "make m68k-amigaos-native-lha  package them as an .lha archive"
-	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libnix, ixemul, ixemul-full, libgcc, clib2, libdebug, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
+	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libnix, ixemul, ixemul-full, libgcc, clib2, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
 	echo "make clean               remove the build folder"
 	echo "make clean-<target>      remove the target's build folder"
 	echo "make package             package the prefix folder for the destination host"
@@ -570,7 +570,7 @@ else
 endif
 
 .PHONY: all
-all: gcc binutils $(ALL_GDB) gprof fd2pragma ira sfdc vasm libnix ixemul libgcc clib2 libdebug libpthread ndk ndk13 libnix4.library
+all: gcc binutils $(ALL_GDB) gprof fd2pragma ira sfdc vasm libnix ixemul libgcc clib2 libpthread ndk ndk13 libnix4.library
 	@echo "Creating .manifest..."
 	@$(MAKE) --no-print-directory manifest
 
@@ -634,7 +634,7 @@ build-target-tools: $(TARGET_BUILD_TOOLS_PREREQ)
 # clean
 # =================================================
 .PHONY: clean
-clean: clean-gcc clean-binutils clean-lha clean-fd2pragma clean-ira clean-flexcat clean-sfdc clean-vasm clean-vbcc clean-vlink clean-libnix clean-ixemul clean-clib2 clean-libdebug clean-libpthread clean-newlib clean-ndk clean-gmp clean-mpc clean-mpfr
+clean: clean-gcc clean-binutils clean-lha clean-fd2pragma clean-ira clean-flexcat clean-sfdc clean-vasm clean-vbcc clean-vlink clean-libnix clean-ixemul clean-clib2 clean-libpthread clean-newlib clean-ndk clean-gmp clean-mpc clean-mpfr
 	rm -rf $(BUILD)
 	rm -rf *.log
 	mkdir -p $(BUILD)
@@ -716,10 +716,6 @@ clean-ixemul:
 clean-clib2:
 	rm -rf $(BUILD)/clib2
 
-.PHONY: clean-libdebug
-clean-libdebug:
-	rm -rf $(BUILD)/libdebug
-
 .PHONY: clean-libpthread
 clean-libpthread:
 	rm -rf $(BUILD)/libpthread
@@ -775,7 +771,7 @@ repos-current:
 	scripts/repos current
 
 .PHONY: update
-update: repos-current update-gcc update-binutils update-lha update-fd2pragma update-ira update-flexcat update-sfdc update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libdebug update-libpthread update-ndk update-newlib update-netinclude
+update: repos-current update-gcc update-binutils update-lha update-fd2pragma update-ira update-flexcat update-sfdc update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libpthread update-ndk update-newlib update-netinclude
 
 # Each pulls a module checkout forward; see scripts/update-module.
 .PHONY: update-gcc
@@ -833,10 +829,6 @@ update-clib2: $(PROJECTS)/clib2/LICENSE
 .PHONY: update-libc-test
 update-libc-test: $(PROJECTS)/libc-test/Makefile
 	scripts/update-module $(PROJECTS)/libc-test
-
-.PHONY: update-libdebug
-update-libdebug: $(PROJECTS)/libdebug/configure
-	@scripts/update-module $(PROJECTS)/libdebug
 
 .PHONY: update-libpthread
 update-libpthread: $(PROJECTS)/aros-stuff/pthreads/Makefile
@@ -1797,37 +1789,12 @@ $(BUILD)/clib2/_done: $(PROJECTS)/clib2/LICENSE $(shell find 2>/dev/null $(PROJE
 	@mkdir -p $(PREFIX)/$(TARGET)/clib2
 	@rsync -a --no-group --delete $(BUILD)/clib2/include $(PREFIX)/$(TARGET)/clib2
 	@rsync -a --no-group --delete $(BUILD)/clib2/lib $(PREFIX)/$(TARGET)/clib2
+	# libdebug.a works with every C runtime: also install it where they all find it
+	rsync -a --no-group --include='*/' --include=libdebug.a --exclude='*' $(BUILD)/clib2/lib $(PREFIX)/$(TARGET)
 	@echo "done" >$@
 
 $(PROJECTS)/clib2/LICENSE:
 	scripts/repos clone clib2 4
-
-# =================================================
-# libdebug
-# =================================================
-CONFIG_LIBDEBUG := --prefix=$(PREFIX) --target=$(TARGET) --host=$(TARGET)
-
-.PHONY: libdebug
-libdebug: $(BUILD)/libdebug/_done
-
-# libdebug's configure is only told CC and LD; in a hosted build its AR
-# can resolve to the build machine's, which cannot read hunk objects and
-# writes the archive without a symbol index ("archive has no index; run
-# ranlib" at link time). Index it.
-$(BUILD)/libdebug/_done: $(BUILD)/libdebug/Makefile
-	$(L0)"make libdebug"$(L1) $(MAKE) -C $(BUILD)/libdebug $(L2)
-	@install -m 644 $(BUILD)/libdebug/libdebug.a $(PREFIX)/$(TARGET)/lib/
-	@$(TARGET_RANLIB_FOR_BUILD) $(PREFIX)/$(TARGET)/lib/libdebug.a
-	@echo "done" >$@
-
-$(BUILD)/libdebug/Makefile: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/_done $(PROJECTS)/libdebug/configure $(shell find 2>/dev/null $(PROJECTS)/libdebug -not \( -path $(PROJECTS)/libdebug/.git -prune \) -type f)
-	$(if $(filter %/_libgcc_done,$?),rm -rf $(BUILD)/libdebug)
-	@mkdir -p $(BUILD)/libdebug
-	$(L0)"configure libdebug"$(L1) cd $(BUILD)/libdebug && LD=$(TARGET)-ld CC=$(TARGET)-gcc AR="$(TARGET_AR_FOR_BUILD)" RANLIB="$(TARGET_RANLIB_FOR_BUILD)" CFLAGS="$(CFLAGS_FOR_TARGET)" $(PROJECTS)/libdebug/configure $(CONFIG_LIBDEBUG) $(L2)
-
-$(PROJECTS)/libdebug/configure:
-	scripts/repos clone libdebug 4
-	touch -t 0001010000 $(PROJECTS)/libdebug/configure.ac
 
 # =================================================
 # libpthread
@@ -2081,7 +2048,6 @@ GCC_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_done,gcc)
 MIN_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_libgcc_done $(BUILD)/ixemul/_done,min)
 # min includes none of these
 CLIB2_IF_MISSING = $(call if-missing,$(BUILD)/clib2/_done,clib2)
-LIBDEBUG_IF_MISSING = $(call if-missing,$(BUILD)/libdebug/_done,libdebug)
 LIBNIX4_IF_MISSING = $(call if-missing,$(BUILD)/libnix/libb/libnix4.library,libnix4.library)
 
 # SIM= runs every check under another simulator, such as a local volamos
@@ -2443,7 +2409,7 @@ $(CHECK_EXAMPLES): $(MIN_IF_MISSING) $(SIM_PREREQ)
 	  CC=$(PREFIX)/bin/$(TARGET)-gcc CXX=$(PREFIX)/bin/$(TARGET)-g++ \
 	  GDB=$(PREFIX)/bin/$(TARGET)-gdb SFDC=$(SFDC_FOR_BUILD) VOLAMOS=$(SIM_BIN)$(L2)
 
-check-examples-debugging: $(GDB_IF_MISSING) $(LIBDEBUG_IF_MISSING)
+check-examples-debugging: $(GDB_IF_MISSING) $(CLIB2_IF_MISSING)
 check-examples-networking: $(CLIB2_IF_MISSING)
 
 # libc-test, musl's testsuite: its groups of tests (math, and functional for

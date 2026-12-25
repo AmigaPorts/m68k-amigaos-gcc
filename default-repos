@@ -8,7 +8,6 @@ ira                https://github.com/AmigaPorts/ira                master
 ixemul             https://github.com/AmigaPorts/ixemul             main
 lha                https://github.com/AmigaPorts/lha                master
 libc-test          https://github.com/AmigaPorts/libc-test          amiga
-libdebug           https://github.com/AmigaPorts/libdebug           master
 libnix             https://github.com/AmigaPorts/libnix             master
 newlib-cygwin      https://github.com/AmigaPorts/newlib-cygwin      amiga
 sfdc               https://github.com/AmigaPorts/sfdc               master
