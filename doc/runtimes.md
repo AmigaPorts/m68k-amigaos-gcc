@@ -19,7 +19,7 @@ picks the headers when compiling, and the startup code and libraries when
 linking, so an object compiled for one runtime and linked with another
 fails at run time, without a diagnostic from the linker.
 
-## Size
+## Size of programs
 
 The executables built with `-Os` for the 68000, stripped, in bytes:
 
@@ -112,13 +112,13 @@ ls -l *-nix20 *-nix13 *-library *-newlib *-clib2 *-ixemul
 | | libnix | newlib | ixemul | clib2 |
 |---|---|---|---|---|
 | minimum Kickstart | 2.0 (V36)[^nix13] | 2.0 (V36) | 2.04 (V37) | 2.04 (V37) |
-| C99 math | all functions | all functions, with `-lm` | the C89 functions, and a few more with `-m68881` | all functions, with `-lm` |
+| C99 math | all functions | all functions, with `-lm` | the C89 functions | all functions, with `-lm` |
 | `long double` math | computed in `double` | full precision[^ldio] | none | full precision |
 | `long long` | yes | yes | yes | yes |
 | sockets (see [Sockets](#sockets)) | `-lsocket` | no | `ixnet.library` | `-lnet` |
-| random numbers: `getentropy()`, `arc4random()` | yes[^entropy] | yes[^entropy] | no | no |
+| random numbers | yes[^entropy] | yes[^entropy] | no | no |
 | locale at startup | "C" | "C" | "C" | `locale.library`'s |
-| other locales, with `setlocale()` | `locale.library` | no | no | `locale.library` |
+| `setlocale()` | `locale.library` | no | no | `locale.library` |
 | time zone | none: the clock is UTC | `locale.library`'s, or `TZ`[^tz] | `TZ` | `locale.library`'s |
 | wide character I/O | no | yes | no | yes |
 | UTF-8 | no | no | no | yes[^utf8] |
@@ -134,49 +134,6 @@ ls -l *-nix20 *-nix13 *-library *-newlib *-clib2 *-ixemul
 [^utf8]: when the locale name given to `setlocale()` contains `UTF-8`.
 [^tz]: set by the program with `setenv()`: newlib's `getenv()` doesn't see AmigaDOS variables.
 [^entropy]: the seed comes from the E-clock, the date and exec's counters; it is not cryptographically secure and can repeat under deterministic emulation.
-
-For compiler-generated arithmetic and conversions, code built without an FPU
-uses libgcc's helpers with every runtime. In software, the helpers round to
-nearest, ties to even. They use an FPU when `AttnFlags` reports one, even in
-code compiled for the 68000; a double or subnormal float can then be off by
-one bit because of double rounding. Runtime math functions can still use the
-mathieee libraries.
-
-C++'s standard library has `std::wstring`, but no wide streams such as
-`std::wcout`, no `std::to_wstring()`, and none of the C library's wide
-character functions in `std::`: call `wcslen()`, not `std::wcslen()`.
-
-Threads are AmigaOS processes that share the program's console and current
-directory, and need OS 2.0. `-pthread` adds the POSIX threads library. The
-rest depends on the thread model the toolchain was built with (see
-[Thread model](build.md#thread-model)):
-
-| | `THREADS=no` | `THREADS=amigaos`, the default |
-|---|---|---|
-| C++'s `std::thread`, `std::mutex` | `<thread>` and `<mutex>` don't compile | need `-pthread` with newlib |
-| `thread_local`, `_Thread_local` | one per program | one per thread |
-| newlib's `malloc()` and stdio | not thread-safe | thread-safe with `-pthread` |
-| newlib's `errno`, `strtok()` | one per program | one per thread with `-pthread` |
-
-With `THREADS=amigaos`, a newlib program starts threads only when it is
-built and linked with `-pthread` (or `-lpthread`), which brings the C
-library's locks: without it, starting a thread fails with `ENOSYS`, and
-`std::thread` throws a `std::system_error`. In a newlib program without
-`-pthread`, a lock is an empty call. libnix's stdio isn't thread-safe with
-either model.
-[examples/cxx_thread](../examples/cxx_thread/) and
-[examples/pthreads](../examples/pthreads/) say hello from four threads.
-
-Two rules that AmigaOS can't enforce:
-- **Every thread ends before `main()` returns.** Join it or let it finish:
-  the program's code is unloaded when it exits, and a thread still running
-  then crashes.
-- **Thread-local variables need `std::thread` or `pthread_create()`.** With
-  `THREADS=amigaos`, both give a thread its own `thread_local` and
-  `_Thread_local` variables, and free them, running their destructors, when
-  it ends. A task started with a plain
-  `CreateNewProc()` must not use them: it may access the variables of
-  another thread.
 
 ### C headers
 
@@ -262,7 +219,101 @@ headers can declare functions that libnix doesn't implement.
 [^mmap]: **ixemul `mmap()`**: copies instead of mapping.
 [^newlib]: **newlib qualifications**: `pipe()` connects threads of one program, `setenv()` changes only the program's copy, and `aligned_alloc()` is declared but doesn't link.
 
-## libnix
+### Consoles, files and pipes
+
+`fstat()` tells the kind of an AmigaDOS handle differently in each runtime:
+
+| handle | libnix | newlib | ixemul | clib2 |
+|---|---|---|---|---|
+| console, `NIL:` | `S_IFCHR` | `S_IFCHR` | `S_IFCHR` | `S_IFCHR` |
+| file | `S_IFREG` | `S_IFREG` | `S_IFREG` | `S_IFREG` |
+| `PIPE:` | `S_IFCHR` | `S_IFCHR` | `S_IFREG` | fails with `ENOSYS` |
+
+None of them returns `S_IFIFO`, not even ixemul for its own `pipe()`, which
+it reports as `S_IFCHR`. To tell a pipe from a console, use `isatty()`: it
+is true only for consoles. newlib's `isatty()` is true for file descriptors
+0, 1 and 2 whatever they are, and libnix's returns 2 instead of 1. With
+`-mcrt=nix13`, `fstat()` reports files and directories as `S_IFLNK`, and
+consoles as `S_IFDIR`.
+
+### Sockets
+
+The socket functions, and the name and address conversions, call
+`bsdsocket.library`, which the TCP/IP stack provides: AmiNetXDuo, Roadshow,
+AmiTCP or Miami. AmiNetXDuo's is a library on disk: opening it starts the
+stack, with only the loopback interface until a network interface is added,
+so it opens and converts addresses while the network is down. With the
+other stacks, the library exists only while the stack runs.
+
+| | libnix | newlib | ixemul | clib2 |
+|---|---|---|---|---|
+| link with | `-lsocket` | no sockets | nothing: `ixnet.library` | `-lnet` |
+| sockets are file descriptors | yes | | yes | yes |
+| `select()` | yes | | yes | yes |
+| `poll()` | yes | | yes | no |
+| `inet_aton()`, `inet_addr()` | yes | yes | yes | yes |
+| `inet_pton()`, `inet_ntop()` | from the stack[^bsdv4] | no | yes | no |
+| `getaddrinfo()`, `getnameinfo()` | from the stack[^bsdv4] | no | no[^ixgai] | no |
+
+[^bsdv4]: calls of `bsdsocket.library` that AmiNetXDuo and Roadshow have, and AmiTCP 3 and Miami don't: with those stacks, `inet_pton()` and `inet_ntop()` fail with `ENOSYS`, and `getaddrinfo()` and `getnameinfo()` return `EAI_SYSTEM`.
+[^ixgai]: `<netdb.h>` declares them, but ixemul's libraries don't have them.
+
+libnix and clib2 open the library at startup. Without a stack, a libnix
+program runs and its calls fail; a clib2 program doesn't start.
+
+With sockets as file descriptors, `read()`, `write()` and `close()` work on
+them. A program can also call `bsdsocket.library` directly, through
+`<proto/bsdsocket.h>`, with any runtime, newlib included. Then a socket is
+not a file descriptor: it is closed with
+`CloseSocket()`, and read and written with `recv()` and `send()`. The
+program opens the library itself, and gets `errno` through
+`SocketBaseTags()`. Each task that opens it gets a base of its own: see
+[Library bases that aren't global
+variables](libraries.md#library-bases-that-arent-global-variables).
+
+IPv6 goes through the same calls, with `AF_INET6`, and only AmiNetXDuo has
+it. The network headers of libnix and newlib have AmiNetXDuo's definitions,
+`<netinet6/in6.h>` included; those of ixemul and clib2 have no IPv6. No runtime
+defines `in6addr_any` and `in6addr_loopback`: use `IN6ADDR_ANY_INIT` and
+`IN6ADDR_LOOPBACK_INIT`.
+
+### Threading
+
+Threads are AmigaOS processes that share the program's console and current
+directory, and need OS 2.0. `-pthread` adds the POSIX threads library. The
+rest depends on the thread model the toolchain was built with (see
+[Thread model](build.md#thread-model)):
+
+| | `THREADS=no` | `THREADS=amigaos` (default) |
+|---|---|---|
+| C++'s `std::thread`, `std::mutex` | `<thread>` and `<mutex>` don't compile | need `-pthread` with newlib |
+| `thread_local`, `_Thread_local` | one per program | one per thread |
+| newlib's `malloc()` and stdio | not thread-safe | thread-safe with `-pthread` |
+| newlib's `errno`, `strtok()` | one per program | one per thread with `-pthread` |
+
+With `THREADS=amigaos`, a newlib program starts threads only when it is
+built and linked with `-pthread` (or `-lpthread`), which brings the C
+library's locks: without it, starting a thread fails with `ENOSYS`, and
+`std::thread` throws a `std::system_error`. In a newlib program without
+`-pthread`, a lock is an empty call. libnix's stdio isn't thread-safe with
+either model.
+[examples/cxx_thread](../examples/cxx_thread/) and
+[examples/pthreads](../examples/pthreads/) say hello from four threads.
+
+Two rules that AmigaOS can't enforce:
+- **Every thread ends before `main()` returns.** Join it or let it finish:
+  the program's code is unloaded when it exits, and a thread still running
+  then crashes.
+- **Thread-local variables need `std::thread` or `pthread_create()`.** With
+  `THREADS=amigaos`, both give a thread its own `thread_local` and
+  `_Thread_local` variables, and free them, running their destructors, when
+  it ends. A task started with a plain
+  `CreateNewProc()` must not use them: it may access the variables of
+  another thread.
+
+## Runtime details
+
+### libnix
 
 **Standards:** C99, including all of the C99 math functions.
 
@@ -296,7 +347,7 @@ speed (`-O2`):
 | `const char *__stdiowin` | `"CON://///AUTO/CLOSE/WAIT"` | the console window for a program started from Workbench; none with `-mcrt=nix13` |
 | `unsigned *__BUFSIZE` | 8192 | the buffer size of the files the program opens |
 
-## newlib
+### newlib
 
 **Standards:** newlib 4.6, with most of C99. The math functions are in
 `libm.a`: link with `-lm`. The `long double` math functions compute in full
@@ -331,7 +382,7 @@ and a byte is a character, as in the ISO 8859-1 text of AmigaOS.
 newlib has no setting for the stack size: use a
 [stack cookie](stack.md#a-stack-cookie-for-any-runtime).
 
-## ixemul
+### ixemul
 
 **Standards:** much of a 4.4BSD Unix system, emulated by `ixemul.library`:
 files and directories, `termios`, users and groups, System V IPC, and sockets
@@ -378,7 +429,7 @@ the translation of `/`, in `ENV:ixemul.prefs`. The environment variables
 `USER`, `HOME`, `UID`, `GID` and `TZ` stand in for the user database and
 the timezone.
 
-## clib2
+### clib2
 
 **Standards:** C99, with all of the math functions and full 80-bit
 `long double` precision. The math functions are in `libm.a`: link with `-lm`,
@@ -415,61 +466,3 @@ but `std::random_device` doesn't link
 | `BOOL __check_abort_enabled` | `TRUE` | stop the program on Ctrl-C |
 | `BOOL __open_locale` | `TRUE` | open the default locale at startup |
 | `BOOL __disable_dos_requesters` | `FALSE` | turn off the "please insert volume" requesters |
-
-## Consoles, files and pipes
-
-`fstat()` tells the kind of an AmigaDOS handle differently in each runtime:
-
-| handle | libnix | newlib | ixemul | clib2 |
-|---|---|---|---|---|
-| console, `NIL:` | `S_IFCHR` | `S_IFCHR` | `S_IFCHR` | `S_IFCHR` |
-| file | `S_IFREG` | `S_IFREG` | `S_IFREG` | `S_IFREG` |
-| `PIPE:` | `S_IFCHR` | `S_IFCHR` | `S_IFREG` | fails with `ENOSYS` |
-
-None of them returns `S_IFIFO`, not even ixemul for its own `pipe()`, which
-it reports as `S_IFCHR`. To tell a pipe from a console, use `isatty()`: it
-is true only for consoles. newlib's `isatty()` is true for file descriptors
-0, 1 and 2 whatever they are, and libnix's returns 2 instead of 1. With
-`-mcrt=nix13`, `fstat()` reports files and directories as `S_IFLNK`, and
-consoles as `S_IFDIR`.
-
-## Sockets
-
-The socket functions, and the name and address conversions, call
-`bsdsocket.library`, which the TCP/IP stack provides: AmiNetXDuo, Roadshow,
-AmiTCP or Miami. AmiNetXDuo's is a library on disk: opening it starts the
-stack, with only the loopback interface until a network interface is added,
-so it opens and converts addresses while the network is down. With the
-other stacks, the library exists only while the stack runs.
-
-| | libnix | newlib | ixemul | clib2 |
-|---|---|---|---|---|
-| link with | `-lsocket` | no sockets | nothing: `ixnet.library` | `-lnet` |
-| sockets are file descriptors | yes | | yes | yes |
-| `select()` | yes | | yes | yes |
-| `poll()` | yes | | yes | no |
-| `inet_aton()`, `inet_addr()` | yes | yes | yes | yes |
-| `inet_pton()`, `inet_ntop()` | from the stack[^bsdv4] | no | yes | no |
-| `getaddrinfo()`, `getnameinfo()` | from the stack[^bsdv4] | no | no[^ixgai] | no |
-
-[^bsdv4]: calls of `bsdsocket.library` that AmiNetXDuo and Roadshow have, and AmiTCP 3 and Miami don't: with those stacks, `inet_pton()` and `inet_ntop()` fail with `ENOSYS`, and `getaddrinfo()` and `getnameinfo()` return `EAI_SYSTEM`.
-[^ixgai]: `<netdb.h>` declares them, but ixemul's libraries don't have them.
-
-libnix and clib2 open the library at startup. Without a stack, a libnix
-program runs and its calls fail; a clib2 program doesn't start.
-
-With sockets as file descriptors, `read()`, `write()` and `close()` work on
-them. A program can also call `bsdsocket.library` directly, through
-`<proto/bsdsocket.h>`, with any runtime, newlib included. Then a socket is
-not a file descriptor: it is closed with
-`CloseSocket()`, and read and written with `recv()` and `send()`. The
-program opens the library itself, and gets `errno` through
-`SocketBaseTags()`. Each task that opens it gets a base of its own: see
-[Library bases that aren't global
-variables](libraries.md#library-bases-that-arent-global-variables).
-
-IPv6 goes through the same calls, with `AF_INET6`, and only AmiNetXDuo has
-it. The network headers of libnix and newlib have AmiNetXDuo's definitions,
-`<netinet6/in6.h>` included; those of ixemul and clib2 have no IPv6. No runtime
-defines `in6addr_any` and `in6addr_loopback`: use `IN6ADDR_ANY_INIT` and
-`IN6ADDR_LOOPBACK_INIT`.
