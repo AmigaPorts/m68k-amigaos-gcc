@@ -11,7 +11,7 @@ A program links one C runtime, chosen with `-mcrt=`:
 | `-mcrt=library` | libnix | the same as `nix20`, in the shared `libnix4.library` |
 | `-mcrt=newlib` | newlib | the default without `-mcrt=`: portable code, with good POSIX and C99 compatibility and some C11 and C23 features, time zones, and the only thread-safe C library, but larger executables |
 | `-mcrt=ixemul` | ixemul | Unix programs: `ixemul.library` emulates much of a Unix system |
-| `-mcrt=clib2` | clib2 | portable code that needs correct math: it passes musl's libc-test, with full precision `long double` and UTF-8 |
+| `-mcrt=clib2` | clib2 | portable code that needs correct math, with full precision `long double` and UTF-8 |
 | `-noixemul` | libnix | the same as `-mcrt=nix20`, under an older name: prefer `-mcrt=nix20` |
 
 **Important:** pass the same `-mcrt=` when compiling and when linking. It
@@ -25,12 +25,12 @@ The executables built with `-Os` for the 68000, stripped, in bytes:
 
 | runtime | empty | hello | `%f` | date | minigzip |
 |---|---:|---:|---:|---:|---:|
-| `-mcrt=nix20` | 1916 | 5464 | 14976 | 8248 | 66676 |
-| `-mcrt=nix13` | 2140 | 5696 | 15236 | 8252 | 67000 |
-| `-mcrt=library` | 1916 | 2328 | 11680 | 2496 | 53856 |
-| `-mcrt=newlib` | 4808 | 13044 | 39372 | 39240 | 105120 |
-| `-mcrt=clib2` | 15256 | 15692 | 30964 | 22768 | 80000 |
-| `-mcrt=ixemul` | 1960 | 2008 | 2080 | 9484 | 52764 |
+| `-mcrt=nix20` | 1928 | 5476 | 15256 | 7904 | 66328 |
+| `-mcrt=nix13` | 2152 | 5708 | 15516 | 8100 | 66796 |
+| `-mcrt=library` | 1928 | 2340 | 12196 | 2508 | 53688 |
+| `-mcrt=newlib` | 4792 | 12984 | 39140 | 36628 | 104684 |
+| `-mcrt=clib2` | 15244 | 15680 | 28780 | 22956 | 79820 |
+| `-mcrt=ixemul` | 1980 | 2028 | 2956 | 9484 | 52748 |
 
 - empty: `int main(void) { return 0; }`, the startup code alone
 - hello: `puts("hello, world")`, which adds stdio
@@ -42,6 +42,9 @@ The executables built with `-Os` for the 68000, stripped, in bytes:
 library, `libnix4.library` or `ixemul.library`, which these sizes leave out.
 libnix's floating-point `printf()` comes from libm, and so is linked into
 the program even with `-mcrt=library`.
+
+<details>
+<summary>How to reproduce the size table</summary>
 
 To reproduce the table, write the four small programs:
 
@@ -102,14 +105,14 @@ done
 ls -l *-nix20 *-nix13 *-library *-newlib *-clib2 *-ixemul
 ```
 
-<!-- TODO: the speed of the runtimes. -->
+</details>
 
 ## Features
 
 | | libnix | newlib | ixemul | clib2 |
 |---|---|---|---|---|
 | minimum Kickstart | 2.0 (V36)[^nix13] | 2.0 (V36) | 2.04 (V37) | 2.04 (V37) |
-| C99 math | all functions | all functions, with `-lm` | only the C89 functions | all functions, with `-lm` |
+| C99 math | all functions | all functions, with `-lm` | the C89 functions, and a few more with `-m68881` | all functions, with `-lm` |
 | `long double` math | computed in `double` | full precision[^ldio] | none | full precision |
 | `long long` | yes | yes | yes | yes |
 | C11 library | none | `quick_exit()` | none | none |
@@ -119,21 +122,31 @@ ls -l *-nix20 *-nix13 *-library *-newlib *-clib2 *-ixemul
 | `posix_spawn()`, `waitpid()` | yes | yes | `waitpid()` only | no |
 | `fork()` | no | no | `vfork()` only | no |
 | sockets (see [Sockets](#sockets)) | `-lsocket` | no | `ixnet.library` | `-lnet` |
-| locale | `locale.library` | "C" | "C" | `locale.library` |
+| random numbers: `getentropy()`, `arc4random()` | yes[^entropy] | yes[^entropy] | no | no |
+| locale at startup | "C" | "C" | "C" | `locale.library`'s |
+| other locales, with `setlocale()` | `locale.library` | no | no | `locale.library` |
 | time zone | none: the clock is UTC | `locale.library`'s, or `TZ`[^tz] | `TZ` | `locale.library`'s |
-| wide characters | no | yes | no | yes |
+| wide character I/O | no | yes | no | yes |
 | UTF-8 | no | no | no | yes[^utf8] |
 | threads | `-pthread`, but stdio isn't thread-safe | `-pthread`, with a thread-safe C library | no | no |
 | stack overflow check | no | no | no | no |
 | stack usage report | `-Wl,-u___checkstack` | no | `ixstack -s` | no |
 | minimum stack (see [stack.md](stack.md#a-minimum-in-the-program)) | `__stack` with `__stkinit()` | no | `__stack` | `__stack_size` |
-| C++ | yes | yes | mostly broken | yes |
+| C++ | yes | yes | without exceptions and iostreams | yes, but not `std::random_device` |
 | Workbench startup | yes | yes | yes | yes |
 
 [^nix13]: 1.3 (V34) with `-mcrt=nix13`.
 [^ldio]: `printf()` and `scanf()` convert `long double` through `double`, so `%Lf` has only 17 significant digits.
 [^utf8]: when the locale name given to `setlocale()` contains `UTF-8`.
 [^tz]: set by the program with `setenv()`: newlib's `getenv()` doesn't see AmigaDOS variables.
+[^entropy]: the seed comes from the E-clock, the date and exec's counters; it is not cryptographically secure and can repeat under deterministic emulation.
+
+For compiler-generated arithmetic and conversions, code built without an FPU
+uses libgcc's helpers with every runtime. In software, the helpers round to
+nearest, ties to even. They use an FPU when `AttnFlags` reports one, even in
+code compiled for the 68000; a double or subnormal float can then be off by
+one bit because of double rounding. Runtime math functions can still use the
+mathieee libraries.
 
 C++'s standard library has `std::wstring`, but no wide streams such as
 `std::wcout`, no `std::to_wstring()`, and none of the C library's wide
@@ -171,8 +184,6 @@ Two rules that AmigaOS can't enforce:
   `CreateNewProc()` must not use them: it may access the variables of
   another thread.
 
-The details are in each runtime's section below.
-
 ## libnix
 
 **Standards:** C99, including all of the C99 math functions, and most of the
@@ -188,8 +199,10 @@ libnix doesn't have.
 
 `long double` is 12 bytes with a 64-bit mantissa, but the `long double` math
 functions and `strtold()` compute in `double` precision. There is no wide
-character I/O, and `mbstowcs()` doesn't decode UTF-8. `setlocale()` opens
-`locale.library` locales. `-pthread` links a POSIX threads library.
+character I/O, and `mbstowcs()` doesn't decode UTF-8. A program starts in the
+"C" locale, whose `<ctype.h>` classes are ASCII only: `setlocale(LC_ALL, "")`
+opens the user's `locale.library` locale. `-pthread` links a POSIX threads
+library.
 
 Its libraries are built for size (`-Os`), with two exceptions built for
 speed (`-O2`):
@@ -200,13 +213,9 @@ speed (`-O2`):
   memory too. That includes the `printf()` and `scanf()` libm provides:
   `printf()` with `-lm` is about 7 KB larger with `-m68881`.
 
-**C++ and OS support:** C++ works, with exceptions and the standard library;
-the g++ testsuite runs on libnix. Kickstart 2.0 and later, or 1.3 with
-`-mcrt=nix13`.
+**C++ support:** C++ works, with exceptions and the standard library.
 
-**Strengths:** the smallest executables. The default board of the
-testsuites, so every compiler change is tested on it; its own tests run with
-`make check-libnix`.
+**OS support:** Kickstart 2.0 and later, or 1.3 with `-mcrt=nix13`.
 
 **Known bugs:** [the open libnix issues](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues?q=is%3Aissue%20is%3Aopen%20label%3Alibnix).
 
@@ -249,17 +258,9 @@ daylight saving time included.
 newlib is built without multibyte support: `setlocale()` accepts only "C",
 and a byte is a character, as in the ISO 8859-1 text of AmigaOS.
 
-**C++ and OS support:** C++ works, with exceptions and the standard library;
-the g++ testsuite runs on newlib too. Kickstart 2.0 and later. `uname()`
-needs `workbench.library`.
+**C++ support:** C++ works, with exceptions and the standard library.
 
-**Strengths:** the widest standards coverage, full precision `long double`
-math, time zones, and the only thread-safe C library, with `-pthread` (see
-[Features](#features)). newlib's own testsuite runs with `make check-newlib`,
-and the gcc testsuites have newlib boards.
-
-**Weaknesses:** larger executables: the startup code links `malloc()` even
-into an empty program, and stdio adds about 9 KB.
+**OS support:** Kickstart 2.0 and later. `uname()` needs `workbench.library`.
 
 **Known bugs:** [the open newlib issues](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues?q=is%3Aissue%20is%3Aopen%20label%3Anewlib).
 
@@ -282,26 +283,30 @@ and the TCP/IP stack. `fork()` fails with `ENOSYS`, and `mmap()` copies
 instead of mapping. Unix paths work: `/` lists the volumes, and `/Work/x` is
 `Work:x`.
 
-The math functions are only those of C89. There are no `float` or
-`long double` variants, nothing from C99 math or `<fenv.h>`, and none of
-C11 and C23. Also missing: `strtof()`, `getline()`, `strtok_r()`,
-`localtime_r()`, `getopt_long()`, `getaddrinfo()` and the wide character
-functions. `printf()` doesn't support `%a`, `%zu`, `%jd` and `%Lf`.
+The math functions are those of C89. With `-m68881`,
+`<math.h>` defines some C99 math functions as inline functions, such as
+`round()`, `trunc()`, `log2()` and `hypot()`. There are no `long double`
+variants, no `<fenv.h>`, and no C11 or C23 math functions. Also missing:
+`strtof()`, `getline()`, `strtok_r()`, `getopt_long()`, `getaddrinfo()` and
+most wide-character functions; `mbstowcs()`, `mbtowc()` and `wcstombs()`
+exist. `printf()` doesn't support `%a`; `%Lf` works but converts through
+`double`.
 
-**C++ and OS support:** most C++ programs don't work, because libstdc++ needs
-functions that ixemul doesn't have: `<cstdio>` doesn't compile
-([#428](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/428)), and
-exceptions don't link. Kickstart 2.04 and later.
+**C++ support:** C++ works with `-fno-exceptions`; global constructors
+and headers such as `<vector>` work. Exceptions don't link, and `<cstdio>`,
+`<string>` and `<iostream>` don't compile. For `<cstdio>`, libstdc++ reaches
+newlib's headers through `#include_next`, and ixemul has no `vfscanf()`
+declaration ([#428](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/428)).
 
-**Strengths:** ports of Unix programs need few changes. The gcc C testsuite
-runs on it in `make check`.
+**OS support:** Kickstart 2.04 and later.
 
 **Requirements:** programs need `ixemul.library` 80 or later at run time.
 `ixemul.library` comes in builds for each CPU, with and without FPU: code
 compiled with `-m68881` needs one of the FPU builds, because it expects
-floating point results in an FPU register. In `-m68881` code, floating point
-rounds toward zero at double precision, so results differ from the other
-runtimes.
+floating point results in an FPU register. The toolchain installs the builds for
+the 68000 and for the 68020 with FPU in `m68k-amigaos/ixemul/Sys/libs`;
+`make ixemul-full` adds those for the other CPUs, and utilities such as
+`ixprefs` and `ixstack`.
 
 **Known bugs:** [the open ixemul issues](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues?q=is%3Aissue%20is%3Aopen%20label%3Aixemul).
 
@@ -334,22 +339,18 @@ Most of the POSIX file and directory functions: `open()`, `stat()`,
 `usleep()`, `popen()` and `system()`. Signals are `signal()`, `raise()` and
 `kill()`, with `SIGINT` from Ctrl-C. No `fork()`, `sigaction()`,
 `clock_gettime()` or threads. `-lunix` adds Unix path semantics, wildcard
-expansion of the arguments, `execvp()`, `getopt_long()` and `termios`.
-`-lnet` adds sockets through `bsdsocket.library`.
+expansion of the arguments, `execvp()`, `getopt_long()`, `getrlimit()` and
+`termios`. `-lnet` adds sockets through `bsdsocket.library`.
 
 `setlocale()` opens `locale.library` locales. A byte is a character, as in
 ISO 8859-1, unless the locale name given to `setlocale()` for `LC_CTYPE`
 contains `UTF-8`: then the multibyte and wide character functions use UTF-8.
 
-**C++ and OS support:** C++ works, with exceptions and the standard library;
-the g++ testsuite runs on clib2 too. Kickstart 2.04 and later.
+**C++ support:** C++ works, with exceptions and the standard library,
+but `std::random_device` doesn't link
+([#506](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/506)).
 
-**Strengths:** correct math: musl's libc-test passes, and runs in
-`make check`. The most startup settings, listed below, Unix path semantics
-with `-lunix`, and sockets with `-lnet`.
-
-**Weaknesses:** larger executables than libnix: the startup code alone is
-about 15 KB.
+**OS support:** Kickstart 2.04 and later.
 
 **Known bugs:** [the open clib2 issues](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues?q=is%3Aissue%20is%3Aopen%20label%3Aclib2).
 
@@ -423,7 +424,7 @@ program opens the library itself, and gets `errno` through
 variables](libraries.md#library-bases-that-arent-global-variables).
 
 IPv6 goes through the same calls, with `AF_INET6`, and only AmiNetXDuo has
-it. The network headers of libnix and newlib, from the Roadshow SDK, define
-`AF_INET6` as 23, and AmiNetXDuo takes 28; those of ixemul and clib2 don't
-define it. A program for AmiNetXDuo's IPv6 puts the `include` directory of
-its `Developer` drawer before the toolchain's headers.
+it. The network headers of libnix and newlib have AmiNetXDuo's definitions,
+`<netinet6/in6.h>` included; those of ixemul and clib2 have no IPv6. No runtime
+defines `in6addr_any` and `in6addr_loopback`: use `IN6ADDR_ANY_INIT` and
+`IN6ADDR_LOOPBACK_INIT`.
