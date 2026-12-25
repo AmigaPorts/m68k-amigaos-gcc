@@ -115,12 +115,6 @@ ls -l *-nix20 *-nix13 *-library *-newlib *-clib2 *-ixemul
 | C99 math | all functions | all functions, with `-lm` | the C89 functions, and a few more with `-m68881` | all functions, with `-lm` |
 | `long double` math | computed in `double` | full precision[^ldio] | none | full precision |
 | `long long` | yes | yes | yes | yes |
-| C11 library | none | `quick_exit()` | none | none |
-| C23 library | `strdup()`, `strndup()` | `strdup()`, `strndup()`, `memccpy()`, `<stdbit.h>` | `strdup()`, `strndup()`, `memccpy()` | `strdup()`, `strndup()`, `memccpy()` |
-| POSIX files and directories | most | most | most | most |
-| `popen()`, `system()` | yes | yes | yes | yes |
-| `posix_spawn()`, `waitpid()` | yes | yes | `waitpid()` only | no |
-| `fork()` | no | no | `vfork()` only | no |
 | sockets (see [Sockets](#sockets)) | `-lsocket` | no | `ixnet.library` | `-lnet` |
 | random numbers: `getentropy()`, `arc4random()` | yes[^entropy] | yes[^entropy] | no | no |
 | locale at startup | "C" | "C" | "C" | `locale.library`'s |
@@ -184,18 +178,93 @@ Two rules that AmigaOS can't enforce:
   `CreateNewProc()` must not use them: it may access the variables of
   another thread.
 
+### C headers
+
+`✅` means unqualified usable support. A ✅ or ❌ followed by a footnote marker
+links to a qualification or failure; an empty cell means missing or not
+linkable. A declaration alone does not count: libnix's own and newlib's
+headers can declare functions that libnix doesn't implement.
+
+| Header | Standard | libnix | newlib | ixemul | clib2 |
+|---|---|:---:|:---:|:---:|:---:|
+| `<fenv.h>` | C99 | ✅[^fenv] | ✅[^fenv] | ✅[^fenv] | ✅[^fenv] |
+| `<threads.h>` | C11 | ❌[^threads] | ❌[^threads] | ❌[^threads] | ❌[^threads] |
+| `<uchar.h>` | C11 |  |  |  | ❌[^uchar] |
+| `<stdbit.h>` | C23 | ✅[^stdbit] | ✅[^stdbit] | ✅[^stdbit] | ✅[^stdbit] |
+| `<stdckdint.h>` | C23 | ✅ | ✅ | ✅ | ✅ |
+
+[^fenv]: **`<fenv.h>`**: the common inline header on libnix, newlib and ixemul, with soft-float stubs; clib2 needs `-lm`. ixemul falls through to this header even though it has no own `<fenv.h>`.
+[^stdbit]: **`<stdbit.h>`**: calls are GCC builtins on every runtime; taking a function's address needs newlib's `libc.a`.
+[^threads]: **`<threads.h>`**: an `#error` stub on every runtime.
+[^uchar]: **clib2 `<uchar.h>`**: functions are stubs that return 0.
+
+### C and POSIX functions
+
+| Function | Standard | libnix | newlib | ixemul | clib2 |
+|---|---|:---:|:---:|:---:|:---:|
+| `getenv()` | C89 | ✅ | ✅ | ✅ | ✅ |
+| `raise()` | C89 | ✅ | ✅ | ✅ | ✅ |
+| `rename()` | C89 | ✅ | ✅ | ✅ | ✅ |
+| `signal()` | C89 | ✅ | ✅ | ✅ | ✅ |
+| `system()` | C89 | ✅ | ✅ | ✅ | ✅ |
+| `aligned_alloc()` | C11 |  |  |  |  |
+| `quick_exit()` | C11 |  | ✅ |  |  |
+| `strfromd()` | C11 |  |  |  |  |
+| `timespec_get()` | C11 |  |  |  |  |
+| `memccpy()` | C23 |  | ✅ | ✅ | ✅ |
+| `strdup()` | C23 | ✅ | ✅ | ✅ | ✅ |
+| `strndup()` | C23 | ✅ | ✅ | ✅ | ✅ |
+| `access()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `chdir()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `clock_gettime()` | POSIX | ✅ | ✅ | ✅ |  |
+| `dup()` | POSIX | ✅ |  | ✅ | ✅ |
+| `dup2()` | POSIX | ✅ |  | ✅ | ✅ |
+| `exec*()` | POSIX | ❌[^libnix] |  | ✅ | ✅[^libs] |
+| `fcntl()` | POSIX | ✅ |  | ✅ | ✅ |
+| `fork()` | POSIX | ❌[^fork] |  | ❌[^fork] |  |
+| `fstat()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `getcwd()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `getpid()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `getrlimit()` | POSIX | ✅ | ✅ | ✅ | ✅[^libs] |
+| `gettimeofday()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `glob()` | POSIX |  |  | ✅ |  |
+| `kill()` | POSIX | ✅[^kill] | ✅[^kill] | ✅ | ✅[^kill] |
+| `link()` | POSIX | ❌[^libnix] | ✅ | ✅ | ✅ |
+| `lstat()` | POSIX | ❌[^libnix] | ✅ | ✅ | ✅ |
+| `mkdir()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `mmap()` | POSIX |  |  | ❌[^mmap] |  |
+| `mkstemp()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `nanosleep()` | POSIX | ✅ |  | ✅ |  |
+| `open()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `opendir()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `pipe()` | POSIX | ✅ | ✅[^newlib] | ✅ | ✅ |
+| `poll()` | POSIX | ✅[^libs] |  | ✅ |  |
+| `popen()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `posix_spawn()` | POSIX | ✅ | ✅ |  |  |
+| `realpath()` | POSIX | ✅ |  | ✅ | ✅ |
+| `regcomp()` | POSIX |  |  | ✅ |  |
+| `select()` | POSIX | ✅[^libs] |  | ✅ | ✅[^libs] |
+| `setenv()` | POSIX | ✅ | ✅[^newlib] | ✅ | ✅ |
+| `sigaction()` | POSIX |  |  | ✅ |  |
+| `sleep()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `stat()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `symlink()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `usleep()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `utime()` | POSIX | ✅ | ✅ | ✅ | ✅ |
+| `vfork()` | POSIX |  |  | ✅ |  |
+| `waitpid()` | POSIX | ✅ | ✅ | ✅ |  |
+| `getopt_long()` | GNU | ✅ | ✅ |  | ✅[^libs] |
+
+[^libnix]: **libnix qualifications**: `execv()`, `execve()`, `execvp()` and `execlp()` run a command and return instead of replacing the process image; `execl()` and `execle()` are missing. `link()` creates a soft link, and `lstat()` follows symlinks like `stat()`.
+[^libs]: **Link libraries**: libnix's `select()` and `poll()` need `-lsocket`; clib2's `select()` needs `-lnet`, and its `exec*()`, `getrlimit()` and `getopt_long()` need `-lunix`.
+[^fork]: **`fork()`**: creates no child on any runtime; libnix returns 0 in the same process, and ixemul fails with `ENOSYS`.
+[^kill]: **`kill()`**: libnix, newlib and clib2 are limited to `SIGINT` and `SIGTERM`; clib2 delivers `SIGINT` from Ctrl-C.
+[^mmap]: **ixemul `mmap()`**: copies instead of mapping.
+[^newlib]: **newlib qualifications**: `pipe()` connects threads of one program, `setenv()` changes only the program's copy, and `aligned_alloc()` is declared but doesn't link.
+
 ## libnix
 
-**Standards:** C99, including all of the C99 math functions, and most of the
-POSIX file, directory and time functions: `open()`, `stat()`, `fstat()`,
-`opendir()`, `getcwd()`, `chdir()`, `mkdir()`, `rename()`, `access()`,
-`pipe()`, `dup2()`, `realpath()`, `gettimeofday()`, `clock_gettime()`,
-`nanosleep()`, `usleep()`, `popen()` and `system()`, `getenv()` and
-`setenv()`. Sockets, `select()` and `poll()` are in `libsocket.a`: link with
-`-lsocket`. Of C11 and C23, none of `<threads.h>`, `<uchar.h>`,
-`aligned_alloc()`, `quick_exit()`, `timespec_get()`, `memccpy()` or
-`strfromd()`. The headers are newlib's, so they also declare functions that
-libnix doesn't have.
+**Standards:** C99, including all of the C99 math functions.
 
 `long double` is 12 bytes with a 64-bit mantissa, but the `long double` math
 functions and `strtold()` compute in `double` precision. There is no wide
@@ -229,23 +298,12 @@ speed (`-O2`):
 
 ## newlib
 
-**Standards:** newlib 4.6. Most of C99, and of C11 and C23
-`quick_exit()`, `strdup()`, `memccpy()`, `<stdbit.h>` and `<stdckdint.h>`;
-not `aligned_alloc()`, `timespec_get()`, `strfromd()`, `<threads.h>` or
-`<uchar.h>`. The math functions are in `libm.a`: link with `-lm`. The
-`long double` math functions compute in full 80-bit precision, but
-`printf()` and `scanf()` convert `long double` through `double`, so `%Lf`
-prints and reads only 17 significant digits.
+**Standards:** newlib 4.6, with most of C99. The math functions are in
+`libm.a`: link with `-lm`. The `long double` math functions compute in full
+80-bit precision, but `printf()` and `scanf()` convert `long double` through
+`double`, so `%Lf` prints and reads only 17 significant digits.
 
-Of POSIX, most of the file, directory and time functions: `open()`,
-`stat()`, `lstat()`, `fstat()`, `opendir()`, `mkdir()`, `getcwd()`,
-`chdir()`, `link()`, `symlink()`, `utime()`, `gettimeofday()`,
-`clock_gettime()`, `sleep()`, `usleep()`, `getpid()`, `access()`, and
-`kill()` for `SIGINT` and `SIGTERM`. Programs start others with `system()`,
-`popen()` and `posix_spawn()`, and wait for them with `waitpid()`. `pipe()`
-connects the threads of one program. `fork()`, `exec*()`, `dup()`, `fcntl()`
-and `sigaction()` are missing. `environ` starts with the local variables of the
-shell, and `setenv()` changes only the program's copy.
+`environ` starts with the local variables of the shell.
 
 The system clock runs on local time, the time zone of the default locale:
 `time()` and file dates are UTC, and `localtime()` gives the clock's time
@@ -276,18 +334,15 @@ newlib has no setting for the stack size: use a
 ## ixemul
 
 **Standards:** much of a 4.4BSD Unix system, emulated by `ixemul.library`:
-files and directories, `vfork()` and `exec*()`, `pipe()`, `select()`,
-`poll()`, signals with `sigaction()`, `termios`, users and groups, System V
-IPC, `glob()`, `regcomp()`, `popen()`, and sockets through `ixnet.library`
-and the TCP/IP stack. `fork()` fails with `ENOSYS`, and `mmap()` copies
-instead of mapping. Unix paths work: `/` lists the volumes, and `/Work/x` is
-`Work:x`.
+files and directories, `termios`, users and groups, System V IPC, and sockets
+through `ixnet.library` and the TCP/IP stack. Unix paths work: `/` lists the
+volumes, and `/Work/x` is `Work:x`.
 
 The math functions are those of C89. With `-m68881`,
 `<math.h>` defines some C99 math functions as inline functions, such as
 `round()`, `trunc()`, `log2()` and `hypot()`. There are no `long double`
-variants, no `<fenv.h>`, and no C11 or C23 math functions. Also missing:
-`strtof()`, `getline()`, `strtok_r()`, `getopt_long()`, `getaddrinfo()` and
+variants and no C11 or C23 math functions. Also missing:
+`strtof()`, `getline()`, `strtok_r()`, `getaddrinfo()` and
 most wide-character functions; `mbstowcs()`, `mbtowc()` and `wcstombs()`
 exist. `printf()` doesn't support `%a`; `%Lf` works but converts through
 `double`.
@@ -325,21 +380,11 @@ the timezone.
 
 ## clib2
 
-**Standards:** C99, with `<fenv.h>` and all of the math functions, the
-`long double` ones in full 80-bit precision; of C23, `strdup()`,
-`strndup()` and `memccpy()`. None of the C11 library: not
-`aligned_alloc()`, `quick_exit()`, `timespec_get()` or `<threads.h>`, and
-the `<uchar.h>` functions are stubs that return 0. The math functions are in
-`libm.a`: link with `-lm`, without which `printf()` and `scanf()` don't
-support floating point either.
+**Standards:** C99, with all of the math functions and full 80-bit
+`long double` precision. The math functions are in `libm.a`: link with `-lm`,
+without which `printf()` and `scanf()` don't support floating point either.
 
-Most of the POSIX file and directory functions: `open()`, `stat()`,
-`fstat()`, `opendir()`, `getcwd()`, `chdir()`, `mkdir()`, `rename()`,
-`realpath()`, `fcntl()`, `dup2()`, `pipe()`, `mkstemp()`, `gettimeofday()`,
-`usleep()`, `popen()` and `system()`. Signals are `signal()`, `raise()` and
-`kill()`, with `SIGINT` from Ctrl-C. No `fork()`, `sigaction()`,
-`clock_gettime()` or threads. `-lunix` adds Unix path semantics, wildcard
-expansion of the arguments, `execvp()`, `getopt_long()`, `getrlimit()` and
+`-lunix` adds Unix path semantics, wildcard expansion of the arguments and
 `termios`. `-lnet` adds sockets through `bsdsocket.library`.
 
 `setlocale()` opens `locale.library` locales. A byte is a character, as in
