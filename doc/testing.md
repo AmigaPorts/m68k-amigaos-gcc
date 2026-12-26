@@ -23,6 +23,15 @@ just that).
 
 ## Running
 
+Run the linker tests with `make check-binutils-ld TARGET=<target>`.
+The m68k and WarpOS builds exercise the Hunk linker. MorphOS checks
+loader relocations, SDK compatibility and a two-file GCC link.
+AmigaOS 4 checks base-relative addressing.
+
+On AmigaOS 4, `make check-sfdc TARGET=ppc-amigaos` compiles the generated
+headers and checks the calling conventions for callbacks and variadic
+functions in the compiler's assembly output.
+
 ```shell
 make -j$(nproc) check                                  # the usual set, see below
 make -j$(nproc) check-gcc-c board=volamos/-mcrt=newlib # one testsuite on one board

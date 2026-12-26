@@ -2278,8 +2278,8 @@ if-missing = $(if $(filter-out $(wildcard $(1)),$(1)),$(2))
 BINUTILS_IF_MISSING = $(call if-missing,$(BUILD)/binutils/_done,binutils)
 GDB_IF_MISSING = $(call if-missing,$(BUILD)/binutils/_gdb,gdb)
 GCC_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_done,gcc)
-# _libgcc_done comes after binutils, gcc and libnix
-MIN_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_libgcc_done $(BUILD)/ixemul/_done,min)
+# Only m68k builds ixemul separately. PPC uses the target SDK.
+MIN_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_libgcc_done $(if $(PPC_TARGET),,$(BUILD)/ixemul/_done),min)
 # min includes none of these
 CLIB2_IF_MISSING = $(call if-missing,$(BUILD)/clib2/_done,clib2)
 LIBDEBUG_IF_MISSING = $(call if-missing,$(BUILD)/libdebug/_done,libdebug)
@@ -2401,9 +2401,18 @@ check-binutils-gas: $(BINUTILS_IF_MISSING)
 	@! grep -qE '^(FAIL|ERROR|XPASS|UNRESOLVED).*[Aa]miga' $(BUILD)/binutils/gas/testsuite/gas.sum
 
 .PHONY: check-binutils-ld
+ifeq ($(TARGET),ppc-morphos)
+# The MorphOS tests link two C files with the installed compiler.
+check-binutils-ld: $(MIN_IF_MISSING)
+check-binutils-ld: ld-tests = powerpc.exp CC_FOR_TARGET=$(PREFIX)/bin/$(TARGET)-gcc
+else ifeq ($(TARGET),ppc-amigaos)
+check-binutils-ld: ld-tests = powerpc.exp=amigaos-brel*
+else
+check-binutils-ld: ld-tests = amiga.exp
+endif
 check-binutils-ld: $(BINUTILS_IF_MISSING)
 	@rm -f $(BUILD)/binutils/ld/ld.sum
-	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/binutils/ld check "RUNTESTFLAGS=amiga.exp"$(L2)
+	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/binutils/ld check "RUNTESTFLAGS=$(ld-tests)"$(L2)
 	@{ echo '----- ld -----'; grep -E '^(PASS|FAIL|ERROR|XPASS|UNRESOLVED)' $(BUILD)/binutils/ld/ld.sum 2>/dev/null || echo '(no tests run)'; } | tee $@.summary.txt
 	@echo "results: $(BUILD)/binutils/ld/ld.{sum,log}"
 	@grep -qE '^PASS' $(BUILD)/binutils/ld/ld.sum
@@ -2477,10 +2486,15 @@ check-libnix: $(MIN_IF_MISSING) $(LIBNIX4_IF_MISSING) $(SIM_PREREQ)
 # fd2pragma script is tested from the build tree: the C fd2pragma is installed.
 .PHONY: check-sfdc
 check-sfdc: $(MIN_IF_MISSING) $(BUILD)/sfdc/_done
+ifeq ($(TARGET),ppc-amigaos)
+	$(L0)"$@"$(L1)$(MAKE) --no-print-directory -B -C $(PROJECTS)/sfdc/test check-os4-compile \
+	  SFDC=$(SFDC_FOR_BUILD) OS4_CC=$(PREFIX)/bin/$(TARGET)-gcc OUT=$(BUILD)/sfdc/test-out$(L2)
+else
 	$(MAKE) --no-print-directory -C $(BUILD)/sfdc fd2pragma
 	$(L0)"$@"$(L1)$(MAKE) --no-print-directory -B -C $(PROJECTS)/sfdc/test \
 	  SFDC=$(SFDC_FOR_BUILD) FD2PRAGMA=$(BUILD)/sfdc/fd2pragma \
 	  CC=$(PREFIX)/bin/$(TARGET)-gcc OUT=$(BUILD)/sfdc/test-out$(L2)
+endif
 
 # Build libpthread's regression programs for each multilib, check what they
 # link, and run under volamos the ones that pass there.  They link with the

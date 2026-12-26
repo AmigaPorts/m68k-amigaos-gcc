@@ -221,8 +221,8 @@ jobs:
       SIMULATOR: ${{ inputs.simulator || 'volamos' }}
       MAKE_ARGS: >-
         ${{ inputs.make_args
-            || (matrix.target == 'ppc-warpos' && 'all-dist package check-binutils-ld')
-            || (matrix.target != 'm68k-amigaos' && 'all-dist package')
+            || (matrix.target == 'ppc-amigaos' && 'all-dist package check-binutils-ld check-sfdc')
+            || (matrix.target != 'm68k-amigaos' && 'all-dist package check-binutils-ld')
             || format('all-dist package check-gdb-libpython {0}{1}{2}',
                       inputs.run_testsuite && 'check' || 'check-fast check-gcc-fast',
                       inputs.run_cxx_testsuite && ' check-gcc-c++' || '',
@@ -330,11 +330,11 @@ jobs:
         run: scripts/manifest --markdown >> $GITHUB_STEP_SUMMARY
 
       - name: Install testsuite dependencies (Linux)
-        if: runner.os == 'Linux' && (matrix.target == 'm68k-amigaos' || matrix.target == 'ppc-warpos')
+        if: runner.os == 'Linux'
         run: sudo apt-get install -y --no-install-recommends dejagnu shellcheck
 
       - name: Install testsuite dependencies (macOS)
-        if: runner.os == 'macOS' && (matrix.target == 'm68k-amigaos' || matrix.target == 'ppc-warpos')
+        if: runner.os == 'macOS'
         run: brew install dejagnu shellcheck
 
       - name: Install amitools (vamos)
@@ -436,7 +436,7 @@ jobs:
           file "$RUNNER_TEMP/hello-c" "$RUNNER_TEMP/hello-cxx" "$RUNNER_TEMP/hello-objc"
 
       - name: Testsuite summaries
-        if: always() && (matrix.target == 'm68k-amigaos' || matrix.target == 'ppc-warpos')
+        if: always()
         run: |
           { echo '```'; cat *.summary.txt 2>/dev/null || true; echo '```'; } >> $GITHUB_STEP_SUMMARY
 
@@ -473,7 +473,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload testsuite results
-        if: always() && (matrix.target == 'm68k-amigaos' || matrix.target == 'ppc-warpos')
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: testsuite-results-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}
@@ -873,6 +873,8 @@ jobs:
       - name: Report the result
         env:
           HEADS: ${{ needs.refs.outputs.pr_heads }}
+          TARGETS: ${{ needs.refs.outputs.targets }}
+          ACTIONS_TOKEN: ${{ github.token }}
           MAKE_ARGS: ${{ inputs.make_args }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_TOKEN: ${{ secrets.PR_STATUS_TOKEN }}
@@ -880,4 +882,14 @@ jobs:
             ${{ contains(needs.*.result, 'failure') && 'failure'
                 || contains(needs.*.result, 'cancelled') && 'error'
                 || 'success' }}
-        run: .github/scripts/pr-status.sh "$STATE"
+        run: |
+          # A matrix job that never got a runner can be cancelled even
+          # when needs.build.result says success. Count completed builds.
+          if [ "$STATE" = success ]; then
+            built=$(GH_TOKEN="$ACTIONS_TOKEN" gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+              --jq '[.jobs[] | select((.name | startswith("build ")) and .conclusion == "success")] | length') || built=0
+            if [ "$built" != "$(jq length <<< "$TARGETS")" ]; then
+              STATE=error
+            fi
+          fi
+          .github/scripts/pr-status.sh "$STATE"
