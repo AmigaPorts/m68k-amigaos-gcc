@@ -11,6 +11,7 @@ specific to the Amiga.
 - [Keywords and attributes](attributes.md): `__chip`, `__saveds`, `__regargs` and friends.
 - [Calling conventions](abi.md): arguments on the stack or in registers, calling AmigaOS libraries, and SAS/C compatibility.
 - [Predefined macros](predefines.md): the macros that tell runtimes and CPUs apart.
+- [Motorola assembler syntax](motorola.md): assembling sources written for Devpac, PhxAss or vasm.
 
 ### How to
 
