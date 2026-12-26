@@ -104,15 +104,15 @@ most of it in the multilib phases.
 
 The default remains `m68k-amigaos`. Select a PowerPC target with `TARGET`.
 Run the builds one at a time in the same checkout. They share the sources
-in `projects/` and can install alongside the m68k compiler in one prefix.
+in `projects/` and remember a separate installation prefix for each target.
 
 ```sh
-make -j4 all TARGET=ppc-amigaos PREFIX=$HOME/m68k-amigaos-gcc
-make -j4 all TARGET=ppc-morphos PREFIX=$HOME/m68k-amigaos-gcc
-make -j4 all TARGET=ppc-warpos PREFIX=$HOME/m68k-amigaos-gcc
+make -j4 all TARGET=ppc-amigaos PREFIX=$HOME/ppc-amigaos-gcc
+make -j4 all TARGET=ppc-morphos PREFIX=$HOME/ppc-morphos-gcc
+make -j4 all TARGET=ppc-warpos PREFIX=$HOME/ppc-warpos-gcc
 ```
 
-Each target remembers its own prefix in `build-<system>-<target>/.prefix`.
+The prefix is saved in `build-<system>-<target>/.prefix`.
 Keep passing `TARGET` for later commands, including `clean` and `update`.
 For example, `make TARGET=ppc-morphos ndk` installs just its SDK and
 `make TARGET=ppc-morphos all` builds the toolchain.
