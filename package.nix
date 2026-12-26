@@ -28,15 +28,26 @@
 }:
 
 let
+  # the volamos release for this system; make all skips it where there is none
+  volamos = {
+    x86_64-linux = "volamos-x86_64-unknown-linux-musl";
+    aarch64-linux = "volamos-aarch64-unknown-linux-musl";
+    aarch64-darwin = "volamos-aarch64-apple-darwin";
+  };
+  system = stdenv.hostPlatform.system;
+
   # the archives make all needs
-  downloads = map (name: archives.${name}) [
-    "gmp"
-    "mpc"
-    "mpfr"
-    "ndk"
-    "vbcc-target-m68k-amigaos"
-    "vbcc-target-m68k-kick13"
-  ];
+  downloads = map (name: archives.${name}) (
+    [
+      "gmp"
+      "mpc"
+      "mpfr"
+      "ndk"
+      "vbcc-target-m68k-amigaos"
+      "vbcc-target-m68k-kick13"
+    ]
+    ++ lib.optional (volamos ? ${system}) volamos.${system}
+  );
 in
 stdenv.mkDerivation {
   pname = "m68k-amigaos-gcc";
@@ -134,6 +145,7 @@ stdenv.mkDerivation {
     license = with lib.licenses; [
       gpl2Plus
       gpl3Plus
+      mit
     ];
     platforms = lib.platforms.linux ++ lib.platforms.darwin;
     mainProgram = "m68k-amigaos-gcc";

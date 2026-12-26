@@ -536,7 +536,7 @@ help:
 	echo "make clean-<target>      remove the target's build folder"
 	echo "make package             package the prefix folder for the destination host"
 	echo "make package-lha         package the prefix folder as an .lha archive"
-	echo "make volamos             install the volamos simulator used by the testsuite"
+	echo "make volamos             install the volamos simulator used by the testsuite, as all does"
 	echo "make check               run the pre-release tests (doc/testing.md)"
 	echo "make check-fast          run the quick tests; with check-gcc-fast, what CI runs on every build"
 	echo "make check-gcc-fast      run gcc's quick testsuites, amigaos.exp and m68k.exp"
@@ -2054,10 +2054,18 @@ else
 VOLAMOS_DIR := $(volamos-$(VOLAMOS_HOST)_DIR)
 VOLAMOS_ARC := $(volamos-$(VOLAMOS_HOST)_ARCHIVE)
 
+# Written under another name first, so that a failure leaves nothing that looks done, and
+# to stdout, as tar run by root would keep the owner in the archive.
 $(VOLAMOS): $(DOWNLOAD)/$(VOLAMOS_ARC)
 	@mkdir -p $(PREFIX)/bin
-	$(L0)"unpack volamos"$(L1) tar xzf $(DOWNLOAD)/$(VOLAMOS_ARC) -C $(PREFIX)/bin \
-	  --strip-components=1 $(VOLAMOS_DIR)/volamos && touch $@$(L2)
+	$(L0)"unpack volamos"$(L1) tar xzOf $(DOWNLOAD)/$(VOLAMOS_ARC) $(VOLAMOS_DIR)/volamos >$@.new && \
+	  chmod 755 $@.new && mv -f $@.new $@$(L2)
+
+# all installs it too, so that the toolchain can run what it builds. Not in a
+# toolchain for another host, as it is a program for this one.
+ifeq (,$(HOST))
+all: $(VOLAMOS)
+endif
 endif
 
 # =================================================
