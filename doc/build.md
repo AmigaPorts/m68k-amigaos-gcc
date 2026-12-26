@@ -123,7 +123,10 @@ For example, `make TARGET=ppc-morphos ndk` installs just its SDK and
 | `ppc-morphos` | MorphOS SDK 20260529 | `ppc-morphos/` with the ABox headers, ixemul and libnix files |
 | `ppc-warpos` | Aminet ppc-warpos-gcc | `ppc-warpos/` with WarpOS headers, newlib, startup objects and Hunk runtime libraries |
 
-For PowerPC, `all` builds binutils and the C and C++ cross compilers.
+For PowerPC, `all` builds binutils, the C and C++ cross compilers,
+`fd2pragma`, `sfdc` and `fd2sfd`. As on m68k, `all-dist` adds FlexCat
+and its translation templates on Linux and macOS.
+
 AmigaOS 4 defaults to newlib. The build also compiles clib2 and clib4
 from source and installs them in the SDK for `-mcrt=clib2`,
 `-mcrt=clib2-ts` and `-mcrt=clib4`. For dynamic linking with the C driver,
@@ -134,8 +137,8 @@ MorphOS defaults to ixemul. WarpOS uses the SDK's startup objects,
 libgccwos and C++ libraries.
 
 The build downloads and checks the archives listed in `default-archives`.
-The SDKs have their own redistribution terms. Keep the installation
-local unless you have permission to distribute those files.
+As for m68k, `make package` archives the entire installation prefix,
+including the target SDK. The SDKs retain their own license terms.
 
 ## Beyond `make all`
 
@@ -149,8 +152,7 @@ These parts are built only when named on the command line, after `all`:
 | `vbcc`, `vlink` | the vbcc compiler and the vlink linker |
 | `flexcat` | FlexCat, which makes locale catalogs and their C sources (only for Linux and macOS), and its `.sd` templates in `$PREFIX/share/flexcat`: set `FLEXCAT_SDDIR` to it to name them without their path |
 
-`make all-dist` builds what the release packages have: `all` and all of
-these but `libfreetype2`.
+For m68k, `make all-dist` adds all of these except `libfreetype2`.
 
 ## The toolchain that runs on AmigaOS
 

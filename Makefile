@@ -575,7 +575,7 @@ endif
 
 .PHONY: all
 ifneq (,$(PPC_TARGET))
-all: min
+all: min fd2pragma sfdc
 else
 all: gcc binutils $(ALL_GDB) gprof fd2pragma ira sfdc vasm libnix ixemul libgcc clib2 libdebug libpthread ndk ndk13 libnix4.library
 endif
@@ -585,7 +585,7 @@ endif
 # Everything the release packages have; flexcat only for the native hosts.
 .PHONY: all-dist
 ifneq (,$(PPC_TARGET))
-all-dist: all
+all-dist: all $(if $(HOST),,flexcat)
 else
 all-dist: all all-sdk vbcc vlink zlib libpng $(if $(HOST),,flexcat)
 endif
@@ -798,7 +798,7 @@ repos-current:
 
 .PHONY: update
 ifneq (,$(PPC_TARGET))
-update: repos-current update-gcc update-binutils update-lha update-ndk
+update: repos-current update-gcc update-binutils update-lha update-fd2pragma update-flexcat update-sfdc update-ndk
 else
 update: repos-current update-gcc update-binutils update-lha update-fd2pragma update-ira update-flexcat update-sfdc update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libdebug update-libpthread update-ndk update-newlib update-netinclude
 endif
@@ -1044,6 +1044,10 @@ CONFIG_GCC = --prefix=$(PREFIX) --target=$(TARGET) $(HOST_CONFIGURE) $(CONFIG_VE
 ifneq (,$(PPC_TARGET))
   CONFIG_GCC += --disable-bootstrap --disable-fixincludes --disable-libstdcxx-pch \
 	--disable-libquadmath --disable-libgomp --disable-libsanitizer --with-plugin-ld=no
+  # GCC needs a path below the prefix to relocate its sysroot with the driver.
+  ifneq (,$(filter ppc-amigaos ppc-warpos,$(TARGET)))
+    CONFIG_GCC += --with-sysroot=$(PREFIX)/. --with-build-sysroot=$(PREFIX)
+  endif
   ifeq ($(TARGET),ppc-amigaos)
     CONFIG_GCC += --with-dwarf2 --disable-tls --enable-lto --disable-c++tools
     # Native AmigaOS thread objects cannot be passed to clib4's pthread functions.
@@ -1053,7 +1057,7 @@ ifneq (,$(PPC_TARGET))
     CONFIG_GCC += --with-sysroot=$(PREFIX)/$(TARGET) --with-build-sysroot=$(PREFIX)/$(TARGET) \
       --disable-sjlj-exceptions --disable-multilib
   else ifeq ($(TARGET),ppc-warpos)
-    CONFIG_GCC += --with-sysroot=$(PREFIX) --disable-multilib --disable-initfini-array
+    CONFIG_GCC += --disable-multilib --disable-initfini-array
   endif
   GCC_PREREQUISITE_SOURCES += $(BUILD)/ndk-include_ndk
 else
@@ -1384,6 +1388,8 @@ FLEXCAT_MAKE_ARGS := OS=unix HOST=$$(uname) CC="$(CC)" DEBUG= DEBUGSYM=
 .PHONY: flexcat
 flexcat: $(BUILD)/flexcat/_done
 
+# FlexCat uses TARGET for the name of its executable.
+$(BUILD)/flexcat/_done: private MAKEOVERRIDES := $(filter-out TARGET=%,$(MAKEOVERRIDES))
 $(BUILD)/flexcat/_done: $(BUILD)/flexcat/src/Makefile | $(PREFIX_STAMP)
 	$(L0)"make flexcat"$(L1) $(MAKE) -C $(BUILD)/flexcat/src $(FLEXCAT_MAKE_ARGS) bootstrap all $(L2)
 	@mkdir -p $(PREFIX)/bin/ $(PREFIX)/share/flexcat/
@@ -1917,7 +1923,7 @@ $(BUILD)/clib4/_done: $(DOWNLOAD)/$(os4-clib4_ARCHIVE) $(BUILD)/gcc/_done
 	tar xzf $< --strip-components=1 -C $(@D)
 	$(L0)"make clib4"$(L1) $(MAKE) -C $(@D) -f GNUmakefile.os4 VERBOSE= $(OS4_CLIB_FLAGS) \
 	  CC="$(TARGET)-gcc -fno-asynchronous-unwind-tables" STRIP="$(TARGET)-strip" SDK_INCLUDE=$(OS4_SDK)/include INSTALL_PREFIX=$(OS4_SDK)/clib4 $(L2)
-	$(L0)"install clib4"$(L1) $(MAKE) -C $(@D) -f GNUmakefile.os4 VERBOSE= install INSTALL_PREFIX=$(OS4_SDK)/clib4 $(L2)
+	$(L0)"install clib4"$(L1) $(MAKE) -C $(@D) -f GNUmakefile.os4 VERBOSE= install MAKELINK="ln -sr" INSTALL_PREFIX=$(OS4_SDK)/clib4 $(L2)
 	cp $(@D)/LICENSE* $(OS4_SDK)/clib4/
 	echo "done" >$@
 else
