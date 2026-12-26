@@ -1873,6 +1873,7 @@ ifeq ($(THREADS),warpos)
 	# The driver links libgccwos from the SDK. Keep its thread implementation
 	# and the installed C++ header in sync with the compiler.
 	$(TARGET_AR_FOR_BUILD) rcs $(PREFIX)/$(TARGET)/lib/libgccwos.a $(BUILD)/gcc/$(TARGET)/libgcc/gthr-warpos.o
+	test "$$($(TARGET_AR_FOR_BUILD) t $(PREFIX)/$(TARGET)/lib/libgccwos.a | grep -Fxc gthr-warpos.o)" = 1
 	install -m 644 $(PROJECTS)/gcc/libgcc/config/rs6000/gthr-warpos.h $(PREFIX)/$(TARGET)/newlib/include/c++/bits/gthr-default.h
 endif
 	echo "done" >$@
