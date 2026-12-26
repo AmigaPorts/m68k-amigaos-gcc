@@ -21,8 +21,17 @@ endif
 $(eval SHELL = $(shell which bash 2>/dev/null) )
 
 HOST ?=
-TARGET ?= m68k-amigaos
 PPC_TARGETS := ppc-amigaos ppc-morphos ppc-warpos
+TARGETS := m68k-amigaos $(PPC_TARGETS)
+ifeq (,$(strip $(TARGET)))
+  ifneq (,$(filter-out help b v branch release-tag release-reviewers print-TARGETS,$(MAKECMDGOALS)))
+    $(error Set TARGET to one of: $(TARGETS))
+  endif
+else ifneq (1,$(words $(TARGET)))
+  $(error Choose one TARGET from: $(TARGETS))
+else ifeq (,$(filter $(TARGETS),$(TARGET)))
+  $(error Invalid TARGET '$(TARGET)'. Choose one of: $(TARGETS))
+endif
 PPC_TARGET := $(filter $(PPC_TARGETS),$(TARGET))
 
 # Keep native builds identical to the original build.  HOST is only set when
@@ -317,12 +326,14 @@ $(TARGET_PREFIXED_EXEC_WRAPPERS): $(TARGET_COMPILER_WRAPPER_DIR)/$(TARGET)-%: $(
 endif
 PROJECTS := $(CURDIR)/projects
 DOWNLOAD := $(CURDIR)/download
-__BUILDDIR := $(shell mkdir -p $(BUILD))
+__BUILDDIR := $(if $(TARGET),$(shell mkdir -p $(BUILD)))
 
 # Don't build and install the texinfo documentation, which isn't very
 # useful for a cross toolchain, particularly one that lives in a container.
 export MAKEINFO = true
-MAKEOVERRIDES += MAKEINFO=$(MAKEINFO)
+# Modules such as vasm and FlexCat use TARGET for their output filename.
+# Keep it in the environment for recursive builds of this Makefile.
+MAKEOVERRIDES := $(filter-out TARGET=%,$(MAKEOVERRIDES)) MAKEINFO=$(MAKEINFO)
 
 # binutils, gcc and newlib record the prefix in their configured build
 # trees: building the same tree for another PREFIX installs into both
@@ -557,7 +568,7 @@ help:
 	echo "Parameters:"
 	echo "PREFIX=<path>            install directory; required once, the build tree remembers it"
 	echo "NATIVE_PREFIX=<path>     install directory of m68k-amigaos-native (default: output/amigaos/<PREFIX's name>)"
-	echo "TARGET=<target>          m68k-amigaos (default), ppc-amigaos, ppc-morphos or ppc-warpos"
+	echo "TARGET=<target>          required, one of $(TARGETS)"
 	echo "THREADS=no|$(THREAD_MODEL)       gcc's thread model (default: $(THREAD_MODEL))"
 	echo "ADDLANG=lang,lang...     configure additional language frontends"
 	echo "board=volamos/<flags>    the board of the gcc testsuites, e.g. board=volamos/-mcrt=newlib"
@@ -585,7 +596,7 @@ endif
 # Everything the release packages have; flexcat only for the native hosts.
 .PHONY: all-dist
 ifneq (,$(PPC_TARGET))
-all-dist: all $(if $(HOST),,flexcat)
+all-dist: all all-sdk $(if $(HOST),,flexcat)
 else
 all-dist: all all-sdk vbcc vlink zlib libpng $(if $(HOST),,flexcat)
 endif
@@ -733,6 +744,7 @@ clean-clib2:
 	rm -rf $(BUILD)/clib2
 
 ifeq ($(TARGET),ppc-amigaos)
+clean: clean-clib4
 .PHONY: clean-clib4
 clean-clib4:
 	rm -rf $(BUILD)/clib4
@@ -797,10 +809,11 @@ repos-current:
 	scripts/repos current
 
 .PHONY: update
-ifneq (,$(PPC_TARGET))
 update: repos-current update-gcc update-binutils update-lha update-fd2pragma update-flexcat update-sfdc update-ndk
-else
-update: repos-current update-gcc update-binutils update-lha update-fd2pragma update-ira update-flexcat update-sfdc update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libdebug update-libpthread update-ndk update-newlib update-netinclude
+ifeq ($(TARGET),ppc-amigaos)
+update: update-clib2 update-clib4
+else ifeq ($(TARGET),m68k-amigaos)
+update: update-ira update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libdebug update-libpthread update-newlib update-netinclude
 endif
 
 # Each pulls a module checkout forward; see scripts/update-module.
@@ -853,8 +866,15 @@ update-ixemul: $(PROJECTS)/ixemul/configure
 	scripts/update-module $(PROJECTS)/ixemul
 
 .PHONY: update-clib2
+ifeq ($(TARGET),ppc-amigaos)
+update-clib2: $(DOWNLOAD)/$(os4-clib2_ARCHIVE)
+
+.PHONY: update-clib4
+update-clib4: $(DOWNLOAD)/$(os4-clib4_ARCHIVE)
+else
 update-clib2: $(PROJECTS)/clib2/LICENSE
 	@scripts/update-module $(PROJECTS)/clib2
+endif
 
 .PHONY: update-libc-test
 update-libc-test: $(PROJECTS)/libc-test/Makefile
@@ -870,9 +890,6 @@ update-libpthread: $(PROJECTS)/aros-stuff/pthreads/Makefile
 
 .PHONY: update-ndk
 update-ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha
-ifeq ($(TARGET),ppc-amigaos)
-update-ndk: $(DOWNLOAD)/$(os4-clib2_ARCHIVE) $(DOWNLOAD)/$(os4-clib4_ARCHIVE)
-endif
 
 .PHONY: update-newlib
 update-newlib: $(PROJECTS)/newlib-cygwin/newlib/configure
@@ -1030,10 +1047,8 @@ $(BUILD)/binutils/gprof/Makefile: $(PROJECTS)/binutils/configure $(BUILD)/binuti
 
 GCC_LANGUAGES := c,c++
 # The toolchain that runs on AmigaOS has no Objective-C: its cc1obj is 30 MB.
-ifeq (,$(PPC_TARGET))
 ifneq ($(HOST),$(TARGET))
   GCC_LANGUAGES := $(GCC_LANGUAGES),objc
-endif
 endif
 ifneq (,$(ADDLANG))
   GCC_LANGUAGES := $(GCC_LANGUAGES),$(ADDLANG)
@@ -1299,14 +1314,12 @@ endif
 # files in $(BUILD), each rewritten only when its arguments change. The configure rules depend on
 # these files rather than on this Makefile, so that editing the rest of the Makefile does not
 # configure and build gcc and every library again.
-ifeq (,$(wildcard $(BUILD)/))
-  $(shell mkdir -p $(BUILD))
-endif
-
+ifneq (,$(TARGET))
 GCC_CONFIGURE = $(E) $(GCC_HOST_TOOLS) $(GCC_HOST_CONFIGURE_ENV) $(GCC_TARGET_CONFIGURE_ENV) $(PROJECTS)/gcc/configure $(CONFIG_GCC)
 GCC_CONFIGURE_RECORD = $(subst $(CONFIG_VERSION),,$(GCC_CONFIGURE))
 ifneq ($(file <$(BUILD)/gcc.configure),$(GCC_CONFIGURE_RECORD))
   $(file >$(BUILD)/gcc.configure,$(GCC_CONFIGURE_RECORD))
+endif
 endif
 
 ifneq (,$(strip $(TARGET_BUILD_TOOLS_PREREQ)))
@@ -1388,8 +1401,6 @@ FLEXCAT_MAKE_ARGS := OS=unix HOST=$$(uname) CC="$(CC)" DEBUG= DEBUGSYM=
 .PHONY: flexcat
 flexcat: $(BUILD)/flexcat/_done
 
-# FlexCat uses TARGET for the name of its executable.
-$(BUILD)/flexcat/_done: private MAKEOVERRIDES := $(filter-out TARGET=%,$(MAKEOVERRIDES))
 $(BUILD)/flexcat/_done: $(BUILD)/flexcat/src/Makefile | $(PREFIX_STAMP)
 	$(L0)"make flexcat"$(L1) $(MAKE) -C $(BUILD)/flexcat/src $(FLEXCAT_MAKE_ARGS) bootstrap all $(L2)
 	@mkdir -p $(PREFIX)/bin/ $(PREFIX)/share/flexcat/
@@ -1606,8 +1617,9 @@ $(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha | $(PREFIX_STAMP) $(LH
 ifeq ($(TARGET),ppc-morphos)
 	$(L0)"unpack $(TARGET) sdk"$(L1) cd $(BUILD)/ndk-include && \
 	  $(LHA_FOR_BUILD) xf $< morphossdk/sdk.pack && \
-	  tar xJf morphossdk/sdk.pack --exclude=ldscripts Development/gg/{include,includestd,os-include,ppc-morphos/lib} && \
-	  rsync -a --no-group Development/gg/{include,includestd,os-include,ppc-morphos/lib} $(PREFIX)/$(TARGET)/ $(L2)
+	  tar xJf morphossdk/sdk.pack --exclude=ldscripts Development/Frameworks/include Development/gg/{include,includestd,os-include,ppc-morphos/lib} && \
+	  rsync -a --no-group Development/gg/{include,includestd,os-include,ppc-morphos/lib} $(PREFIX)/$(TARGET)/ && \
+	  rsync -a --no-group Development/Frameworks/include/ $(PREFIX)/$(TARGET)/os-include/ $(L2)
 else ifeq ($(TARGET),ppc-warpos)
 	$(L0)"unpack $(TARGET) sdk"$(L1) cd $(BUILD)/ndk-include && \
 	  $(LHA_FOR_BUILD) xf $< ppc-warpos-gcc.tar && \
@@ -1615,13 +1627,20 @@ else ifeq ($(TARGET),ppc-warpos)
 	  rsync -a --no-group gg/ppc-warpos/ $(PREFIX)/$(TARGET)/ $(L2)
 else
 	$(L0)"unpack $(TARGET) sdk"$(L1) cd $(BUILD)/ndk-include && \
-	  $(LHA_FOR_BUILD) xf $< SDK_Install/{base,execsg_sdk-54.32,newlib-53.87}.lha && \
-	  for archive in base execsg_sdk-54.32 newlib-53.87; do \
+	  $(LHA_FOR_BUILD) xf $< SDK_Install/{base,execsg_sdk-54.32,newlib-53.87,MUI-5.0}.lha && \
+	  for archive in base execsg_sdk-54.32 newlib-53.87 MUI-5.0; do \
 	    $(LHA_FOR_BUILD) xf SDK_Install/$$archive.lha || exit 1; \
 	  done && \
 	  mkdir -p $(PREFIX)/$(TARGET)/SDK/include && \
 	  rsync -a --no-group Include/ $(PREFIX)/$(TARGET)/SDK/include/ && \
-	  rsync -a --no-group newlib local $(PREFIX)/$(TARGET)/SDK/ $(L2)
+	  rsync -a --no-group newlib local $(OS4_SDK)/ && \
+	  mkdir -p $(OS4_SDK)/local/common/include && \
+	  rsync -a --no-group MUI/C/include/ $(OS4_SDK)/local/common/include/ && \
+	  rsync -a --no-group MUI/xml/ $(OS4_SDK)/include/interfaces/ $(L2)
+	# The OS4 proto header uses a different case from the installed header.
+	cd $(OS4_SDK)/include/include_h && if test ! -e Warp3D/Warp3D.h; then \
+	  mkdir -p Warp3D && ln -s ../warp3d/warp3d.h Warp3D/Warp3D.h; \
+	fi
 endif
 	echo "done" >$@
 else
@@ -1838,13 +1857,17 @@ libgcc: $(BUILD)/gcc/_libgcc_done
 
 ifneq (,$(PPC_TARGET))
 # WarpOS links against the SDK's libgccwos and C++ runtime.
+ifeq ($(TARGET),ppc-warpos)
+  GCC_TARGET_LIBS := libobjc
+else
+  GCC_TARGET_LIBS := libgcc libatomic libstdc++-v3 libobjc
+endif
 $(BUILD)/gcc/_libgcc_done: $(BUILD)/gcc/_done $(BUILD)/ndk-include_ndk $(GCC_TARGET_PREREQ)
 ifeq ($(TARGET),ppc-warpos)
 	test -f $(PREFIX)/$(TARGET)/lib/libgccwos.a
-else
-	$(L0)"make libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) all-target-libgcc all-target-libatomic all-target-libstdc++-v3 $(L2)
-	$(L0)"install libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) install-target-libgcc install-target-libatomic install-target-libstdc++-v3 $(L2)
 endif
+	$(L0)"make libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(addprefix all-target-,$(GCC_TARGET_LIBS)) $(L2)
+	$(L0)"install libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(addprefix install-target-,$(GCC_TARGET_LIBS)) $(L2)
 	echo "done" >$@
 else
 # libstdc++ is built without dependency tracking (no-dependencies in its
@@ -2131,18 +2154,35 @@ $(PROJECTS)/ixemul/configure: | repos-current
 # sdk installation
 # =================================================
 # sdk-<name> installs sdk/<name>.sdk
+# Some SDKs are supplied by the platform kit itself.
+ifeq ($(TARGET),ppc-amigaos)
+  BUNDLED_SDKS := ahi camd cgx filesysbox mui mcc_betterstring mcc_guigfx mcc_nlist mcc_texteditor mcc_thebar p96 warp3d xad
+else ifeq ($(TARGET),ppc-morphos)
+  BUNDLED_SDKS := ahi camd cgx guigfx mui openpci poseidon render reqtools xad
+else ifeq ($(TARGET),ppc-warpos)
+  BUNDLED_SDKS := ahi camd cgx reqtools warp3d xad
+endif
+
 ifneq (,$(PPC_TARGET))
-.PHONY: all-sdk
-all-sdk: ndk
+  SDK_FILES := $(shell grep -l '^Targets: .*$(TARGET)' sdk/*.sdk)
+  SDK_PREREQ := ndk
+  $(addprefix sdk-,$(BUNDLED_SDKS)): ndk
 else
-SDKS := $(patsubst sdk/%.sdk,sdk-%,$(wildcard sdk/*.sdk))
-.PHONY: all-sdk $(SDKS)
-all-sdk: $(SDKS)
+  SDK_FILES := $(wildcard sdk/*.sdk)
+  SDK_PREREQ := libnix
+endif
+SDKS := $(patsubst sdk/%.sdk,sdk-%,$(SDK_FILES))
+ifeq ($(TARGET),ppc-amigaos)
+sdk-guigfx: sdk-render
+else ifneq (,$(PPC_TARGET))
+$(filter sdk-mcc_%,$(SDKS)): sdk-mui
+endif
+.PHONY: all-sdk $(SDKS) $(addprefix sdk-,$(BUNDLED_SDKS))
+all-sdk: $(SDKS) $(addprefix sdk-,$(BUNDLED_SDKS))
 
 # a static pattern rule: make skips the implicit rule search for phony targets
-$(SDKS): sdk-%: sdk/%.sdk libnix | $(LHA_PREREQ)
+$(SDKS): sdk-%: sdk/%.sdk $(SDK_PREREQ) | $(LHA_PREREQ)
 	$(L0)"sdk $*"$(L1) BUILD="$(BUILD)" HOST_RUNNER="$(HOST_RUNNER)" EXEEXT="$(EXEEXT)" TARGET_CC_FOR_BUILD="$(TARGET_CC_FOR_BUILD)" TARGET_AR_FOR_BUILD="$(TARGET_AR_FOR_BUILD)" FD2SFD_FOR_BUILD="$(FD2SFD_FOR_BUILD)" SFDC_FOR_BUILD="$(SFDC_FOR_BUILD)" LHA_FOR_BUILD="$(LHA_FOR_BUILD)" $(CURDIR)/scripts/sdk-install $* $(PREFIX) $(L2)
-endif
 
 # =================================================
 # tag a release

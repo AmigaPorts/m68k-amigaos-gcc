@@ -23,6 +23,7 @@ ARG NEWLIB_BRANCH="amiga"
 ARG MAKE_VERBOSE=""
 
 ENV PATH="/opt/build-binutils:${PATH}" \
+    TARGET="m68k-amigaos" \
     PREFIX="/opt/${PATHPREFIX}" \
     HOST="m68k-amigaos" \
     BUILD_TRIPLET="x86_64-linux-gnu" \

@@ -15,3 +15,6 @@ renderlib/include/pragmas/render_pragmas.h
 fd2sfd : render_lib.fd clib/render_protos.h
 sfdc : render_lib.sfd
 stubs : render_lib.sfd
+
+Targets: ppc-amigaos
+copy : renderlib/include_os4 ppc-amigaos/SDK/local/common/include

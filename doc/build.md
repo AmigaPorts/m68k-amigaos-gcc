@@ -44,7 +44,7 @@ Notes:
   toolchain, for example after `brew install gcc@12`:
 
 ```
-CC=gcc-12 CXX=g++-12 make all
+CC=gcc-12 CXX=g++-12 make all TARGET=m68k-amigaos
 ```
 
 ### Nix
@@ -67,8 +67,12 @@ some files, because of a bug in msys2.
 ```
 git clone https://github.com/AmigaPorts/m68k-amigaos-gcc
 cd m68k-amigaos-gcc
-make update
+make update TARGET=m68k-amigaos
 ```
+
+Select a target for each build, update, clean and package command. You can
+also export `TARGET` in your shell. The four choices are `m68k-amigaos`,
+`ppc-amigaos`, `ppc-morphos` and `ppc-warpos`.
 
 The default configuration builds GCC 16.2. `make branch` selects another GCC
 branch, as described under [Version management](branches.md).
@@ -84,7 +88,7 @@ The first build must set the installation directory with `PREFIX=<path>`,
 which must be writable for the user doing the build:
 
 ```
-make all PREFIX=$HOME/m68k-amigaos-gcc
+make all TARGET=m68k-amigaos PREFIX=$HOME/m68k-amigaos-gcc
 ```
 
 The build tree remembers that prefix, so later invocations in the same
@@ -95,14 +99,13 @@ checkout need no `PREFIX=`, except to change it.
 `-j$(nproc)` runs the build in parallel:
 
 ```
-time make all -j$(nproc)
+time make all -j$(nproc) TARGET=m68k-amigaos
 ```
 A full bootstrap takes roughly 5 to 15 minutes on current Linux hardware,
 most of it in the multilib phases.
 
 ## PowerPC cross compilers
 
-The default remains `m68k-amigaos`. Select a PowerPC target with `TARGET`.
 Run the builds one at a time in the same checkout. They share the sources
 in `projects/` and remember a separate installation prefix for each target.
 
@@ -123,7 +126,7 @@ For example, `make TARGET=ppc-morphos ndk` installs just its SDK and
 | `ppc-morphos` | MorphOS SDK 20260529 | `ppc-morphos/` with the ABox headers, ixemul and libnix files |
 | `ppc-warpos` | Aminet ppc-warpos-gcc | `ppc-warpos/` with WarpOS headers, newlib, startup objects and Hunk runtime libraries |
 
-For PowerPC, `all` builds binutils, the C and C++ cross compilers,
+Each cross build includes binutils, C, C++ and Objective-C compilers,
 `fd2pragma`, `sfdc` and `fd2sfd`. As on m68k, `all-dist` adds FlexCat
 and its translation templates on Linux and macOS.
 
@@ -131,9 +134,11 @@ AmigaOS 4 defaults to newlib. The build also compiles clib2 and clib4
 from source and installs them in the SDK for `-mcrt=clib2`,
 `-mcrt=clib2-ts` and `-mcrt=clib4`. For dynamic linking with the C driver,
 use `-use-dynld -athread=native`. These libraries lack the SPE startup
-files needed to link A1222 programs with `-mcpu=8548`.
+files needed to link A1222 programs with `-mcpu=8548`. For Objective-C
+with clib2 or exceptions, use `-athread=native` when linking with gcc.
 
-MorphOS defaults to ixemul. WarpOS uses the SDK's startup objects,
+MorphOS defaults to ixemul and installs the Objective-C framework headers
+alongside the system headers. WarpOS uses the SDK's startup objects,
 libgccwos and C++ libraries.
 
 The build downloads and checks the archives listed in `default-archives`.
@@ -153,6 +158,19 @@ These parts are built only when named on the command line, after `all`:
 | `flexcat` | FlexCat, which makes locale catalogs and their C sources (only for Linux and macOS), and its `.sd` templates in `$PREFIX/share/flexcat`: set `FLEXCAT_SDDIR` to it to name them without their path |
 
 For m68k, `make all-dist` adds all of these except `libfreetype2`.
+On PowerPC it adds FlexCat and `all-sdk`. Each target uses the SDKs
+available for its platform. For example, `make sdk-ahi TARGET=ppc-morphos`
+uses the AHI files in the MorphOS SDK.
+
+| Target | SDKs included by `all-sdk` |
+|---|---|
+| `m68k-amigaos` | All [SDK descriptors](../sdk/) |
+| `ppc-amigaos` | AHI, AmiSSL, CAMD, CyberGraphX, codesets, Filesysbox, guigfx, MUI and its classes, Picasso96, render, SDI, Warp3D, xad |
+| `ppc-morphos` | AHI, CAMD, CyberGraphX, codesets, guigfx, MUI and its classes, OpenPCI, Poseidon, render, ReqTools, SDI, xad |
+| `ppc-warpos` | AHI, CAMD, CyberGraphX, SDI, Warp3D, plus MUI and class headers, ReqTools prototypes and xad types |
+
+The WarpOS kit has no MUI call bindings. Its MUI headers provide types and
+class definitions. The MorphOS SDK provides native OpenSSL libraries.
 
 ## The toolchain that runs on AmigaOS
 

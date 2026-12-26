@@ -30,7 +30,7 @@ jobs:
     with:
       runner: ubuntu-24.04-arm
       build_hosted: false
-      make_args: check
+      make_args: check TARGET=m68k-amigaos
       tag: ${{ github.ref_name }}
 
   release:

@@ -4,6 +4,7 @@
 #
 # The tools come from the environment, under the names the Makefile gives
 # them; those left unset default to the ones installed in <prefix>:
+#   TARGET               the selected compiler target (required)
 #   LHA_FOR_BUILD        lha, to unpack the archives (required)
 #   SFDC_FOR_BUILD       sfdc
 #   FD2SFD_FOR_BUILD     fd2sfd
@@ -25,6 +26,12 @@ build=${BUILD:-build}/sdk
 
 export PATH=$PATH:$prefix/bin
 sdk_descriptor="sdk/$sdk.sdk"
+case $TARGET in
+	ppc-amigaos) include=$prefix/$TARGET/SDK/local/common/include ;;
+	ppc-morphos) include=$prefix/$TARGET/os-include ;;
+	m68k-amigaos|ppc-warpos) include=$prefix/$TARGET/include ;;
+	*) echo "sdk-install: missing or invalid TARGET" >&2; exit 1 ;;
+esac
 
 run_host_tool()
 {
@@ -91,10 +98,17 @@ done < "$sdk_descriptor"
 
 install_sdk()
 {
+	# Descriptors share their download, then list the files for each target.
+	local targets=m68k-amigaos
 	while IFS='' read -r line || [[ -n "$line" ]]; do
 		# a descriptor line is words separated by colons and blanks
 		# shellcheck disable=SC2206
 		a=(${line//:/ })
+		case ${a[0]} in
+			Targets) targets="${a[*]:1}"; continue ;;
+			Short|Version|Author|Uploader|Type|Replaces|Architecture|FallbackUrl|Sha256|Url) ;;
+			*) [[ " $targets " == *" $TARGET "* ]] || continue ;;
+		esac
 		case ${a[0]} in
 			Short | Version | Author | Uploader | Type | Replaces | Architecture | FallbackUrl | Sha256)
 				echo "$line"
@@ -213,9 +227,9 @@ install_sdk()
 				rm "$prefix/${a[1]}.bak"
 			;;
 			symlink)
-				echo "creating symlink from $prefix/m68k-amigaos/${a[2]} to ${a[1]}"
-				rm -rf "$prefix/m68k-amigaos/${a[2]}"
-				ln -s "${a[1]}" "$prefix/m68k-amigaos/${a[2]}"
+				link=$include/${a[2]#include/}
+				echo "creating symlink from $link to ${a[1]}"
+				ln -sfn "${a[1]}" "$link" || exit 1
 			;;
 			stdargs)
 				echo "adding __stdargs to $build/$sdk/${a[1]}"
@@ -238,6 +252,11 @@ install_sdk()
 					echo "copy requires a source and destination"
 					exit 1
 				fi
+				if [ -d "$build/$sdk/$source_file" ]; then
+					mkdir -p "$prefix/$destination_file"
+					rsync -a --no-group "$build/$sdk/$source_file/" "$prefix/$destination_file/" || exit 1
+					continue
+				fi
 				mkdir -p "$prefix/$(dirname "$destination_file")"
 				echo cp "$build/$sdk/$source_file" "$prefix/$destination_file"
 				cp "$build/$sdk/$source_file" "$prefix/$destination_file" || exit 1
@@ -255,9 +274,9 @@ install_sdk()
 					#lower-case the directory part
 					outdir=$(echo "$dir" | tr '[:upper:]' '[:lower:]')
 					if [[ $file == *.h ]] || [[ $file == *.i ]]; then
-						mkdir -p "$prefix/m68k-amigaos/include/$outdir"
-						echo cp "$build/$sdk/$line" "$prefix/m68k-amigaos/include/$outdir/$file"
-						cp "$build/$sdk/$line" "$prefix/m68k-amigaos/include/$outdir/$file"
+						mkdir -p "$include/$outdir"
+						echo cp "$build/$sdk/$line" "$include/$outdir/$file"
+						cp "$build/$sdk/$line" "$include/$outdir/$file" || exit 1
 					elif [[ $file == *.guide ]]; then
 						mkdir -p "$prefix/m68k-amigaos/guide"
 						echo cp "$build/$sdk/$line" "$prefix/m68k-amigaos/guide/$file"

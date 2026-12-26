@@ -13,3 +13,17 @@ codesets/Developer/include/libraries/codesets.h
 codesets/Developer/include/pragmas/codesets_pragmas.h
 codesets/Developer/include/proto/codesets.h
 codesets/Developer/sfd/codesets_lib.sfd
+
+Targets: ppc-amigaos
+copy : codesets/Developer/include/clib ppc-amigaos/SDK/local/common/include/clib
+copy : codesets/Developer/include/inline4 ppc-amigaos/SDK/local/common/include/inline4
+copy : codesets/Developer/include/interfaces ppc-amigaos/SDK/local/common/include/interfaces
+copy : codesets/Developer/include/libraries ppc-amigaos/SDK/local/common/include/libraries
+copy : codesets/Developer/include/proto ppc-amigaos/SDK/local/common/include/proto
+copy : codesets/Developer/xml ppc-amigaos/SDK/include/interfaces
+
+Targets: ppc-morphos
+copy : codesets/Developer/include/clib ppc-morphos/os-include/clib
+copy : codesets/Developer/include/libraries ppc-morphos/os-include/libraries
+copy : codesets/Developer/include/ppcinline ppc-morphos/os-include/ppcinline
+copy : codesets/Developer/include/proto ppc-morphos/os-include/proto

@@ -5,5 +5,7 @@ Sha256: dcba694a5600c5cf0144b7d8f00089fde57aea1cd3a6f644ddeeceae8e006319
 
 MCC_BetterString/Developer/Autodocs/MCC/MCC_BetterString.doc
 MCC_BetterString/Developer/Autodocs/MCC/MCC_HotkeyString.doc
+
+Targets: m68k-amigaos ppc-morphos ppc-warpos
 MCC_BetterString/Developer/C/include/mui/BetterString_mcc.h
 MCC_BetterString/Developer/C/include/mui/HotkeyString_mcc.h

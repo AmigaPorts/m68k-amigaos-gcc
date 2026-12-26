@@ -121,6 +121,7 @@ stdenv.mkDerivation {
   enableParallelBuilding = true;
   buildFlags = [ "all" ];
   makeFlags = [
+    "TARGET=m68k-amigaos"
     "PREFIX=${placeholder "out"}"
     "MANIFEST=${manifest}"
   ];

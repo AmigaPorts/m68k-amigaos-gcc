@@ -5,7 +5,7 @@
 # --dry-run prints the gh commands instead of running them, as if on an open
 # pull request, so a comment can be tried without GitHub:
 #
-#   echo '/ci linux-arm make check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881' | .github/scripts/ci-command.py --dry-run
+#   echo '/ci linux-arm make TARGET=m68k-amigaos check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881' | .github/scripts/ci-command.py --dry-run
 #
 # The outputs for the workflow go to $GITHUB_OUTPUT, or to stdout without it.
 
@@ -73,7 +73,7 @@ gh("api", "-X", "POST", f"repos/{repo}/issues/comments/{env['COMMENT_ID']}/react
 
 # The platforms: the double-quoted ci-* names in toolchain.yml.
 platforms = list(dict.fromkeys(re.findall(r'"ci-([a-z0-9+-]+)"', (Path(__file__).parent.parent / "workflows" / "toolchain.yml").read_text())))
-usage = (f"Usage: `/ci <platform> [<module>=<branch>...] [make <target>... [VAR=value]...]`, one per line.\n\n"
+usage = (f"Usage: `/ci <platform> [<module>=<branch>...] [make TARGET=<target> <goal>... [VAR=value]...]`, one per line.\n\n"
          f"Platforms: `{' '.join(platforms)}`")
 # The modules a <module>=<branch> word can name: default-repos, at the top of
 # the sparse checkout.
@@ -99,6 +99,8 @@ for line in sys.stdin.read().splitlines():
         repos.append(rest.pop(0))
     if rest and rest[0] != "make":
         fail(f"Did you mean `/ci {' '.join(words[1:2] + repos)} make {shlex.join(rest)}`?\n\n{usage}")
+    if rest and not any(word.startswith("TARGET=") for word in rest[1:]):
+        fail(f"Specify a compiler target in the make arguments.\n\n{usage}")
     jobs.append({"platform": "ci-" + platform, "repos": " ".join(repos), "make_args": shlex.join(rest[1:])})
 if not jobs:
     fail(usage)

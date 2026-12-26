@@ -27,19 +27,18 @@ on jenkins.amigadev.com, including the AmigaOS-native one, from the
 
 Full Linux and macOS builds of GCC 16.2 run four jobs in parallel.
 Each runs `make all-dist` and `make package` and uploads its own tarball
-with the installed NDK or SDK. The `m68k-amigaos` job runs its tests.
-The `ppc-amigaos`, `ppc-morphos` and `ppc-warpos` jobs unpack their
-tarballs and link C and C++17 programs with the packaged compilers.
+with the installed NDK or SDK. Every job unpacks its tarball and
+links C, C++17 and Objective-C programs with the packaged compiler.
+The `m68k-amigaos` job also runs the m68k testsuites.
 A failure in any target fails the workflow.
 The AmigaOS and Windows hosted builds still target m68k.
 
-An explicit make request runs once. It defaults to m68k and accepts
-the same `TARGET` selection as a [local build](build.md#powerpc-cross-compilers).
+An explicit make request runs once and requires `TARGET`, just like a [local build](build.md#powerpc-cross-compilers).
 
 ## /ci comments
 
 ```
-/ci <platform> [<module>=<branch>...] [make <target>... [VAR=value]...]
+/ci <platform> [<module>=<branch>...] [make TARGET=<target> <goal>... [VAR=value]...]
 ```
 
 A comment that starts with `/ci` builds the pull request. Each `/ci` line
@@ -48,9 +47,9 @@ is a separate job, and they all run in parallel. For example:
 ```
 /ci linux
 /ci macos
-/ci linux-arm make check-gcc-c board=volamos/-mcrt=newlib
-/ci linux-arm make all all-sdk libpng check-gcc-c++
-/ci linux binutils=my-fix make check-gcc-c
+/ci linux-arm make TARGET=m68k-amigaos check-gcc-c board=volamos/-mcrt=newlib
+/ci linux-arm make TARGET=m68k-amigaos all all-sdk libpng check-gcc-c++
+/ci linux binutils=my-fix make TARGET=m68k-amigaos check-gcc-c
 /ci linux make all package TARGET=ppc-morphos
 ```
 
@@ -61,7 +60,7 @@ The words after `make` go to make as they are. Without `make`, Linux and
 macOS run the full builds above. The m68k job runs
 
 ```
-make all-dist package check-gdb-libpython check-fast check-gcc-fast
+make TARGET=m68k-amigaos all-dist package check-gdb-libpython check-fast check-gcc-fast
 ```
 
 `/ci` alone lists the platforms.
@@ -91,7 +90,7 @@ passed to every target.
   changes the workflows themselves is not tested by `/ci`: dispatch a run
   on its branch, which uses the branch's workflows.
 - **The parser** is `.github/scripts/ci-command.py`. To see what a comment
-  would do: `echo '/ci linux-arm make check-gcc-c' | .github/scripts/ci-command.py --dry-run`.
+  would do: `echo '/ci linux-arm make TARGET=m68k-amigaos check-gcc-c' | .github/scripts/ci-command.py --dry-run`.
 
 ## Claude review
 
@@ -106,7 +105,7 @@ command line:
 
 ```
 gh workflow run toolchain.yml --ref my-branch \
-  -f make_args='check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881' \
+  -f make_args='TARGET=m68k-amigaos check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881' \
   -f runner=ubuntu-24.04-arm \
   -f build_hosted=false
 ```
@@ -145,7 +144,7 @@ A gcc pull request builds the toolchain for its own branch: one against
 
 `/ci ... make` and dispatched runs use the same make targets and boards as
 a local test, so a failure reproduces with the same command, for example
-`make check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881`: see [testing.md](testing.md).
+`make TARGET=m68k-amigaos check-gcc-c board=volamos/-mcrt=nix20/-m68020-60/-m68881`: see [testing.md](testing.md).
 
 A run's summary page shows the module revisions it built, the commit, and
 each testsuite's summary. The `testsuite-results-*` artifact has the `.sum`

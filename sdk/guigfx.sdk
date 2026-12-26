@@ -14,3 +14,6 @@ include/pragmas/guigfx_pragmas.h
 fd2sfd : guigfx_lib.fd clib/guigfx_protos.h
 sfdc : guigfx_lib.sfd
 stubs : guigfx_lib.sfd
+
+Targets: ppc-amigaos
+copy : include_os4 ppc-amigaos/SDK/local/common/include

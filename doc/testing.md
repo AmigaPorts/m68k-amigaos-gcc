@@ -9,6 +9,8 @@ so a failure in CI can be reproduced with the same command here.
 
 ## Setup
 
+For the m68k tests below, run `export TARGET=m68k-amigaos` in your shell.
+
 Install dejagnu and shellcheck:
 
 - Debian and Ubuntu: `sudo apt install dejagnu shellcheck`

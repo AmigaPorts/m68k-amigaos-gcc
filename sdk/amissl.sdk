@@ -179,3 +179,16 @@ AmiSSL/Developer/lib/AmigaOS3/libamisslstubs.a
 AmiSSL/Developer/sfd/amissl_lib.sfd
 AmiSSL/Developer/sfd/amisslext_lib.sfd
 AmiSSL/Developer/sfd/amisslmaster_lib.sfd
+
+Targets: ppc-amigaos
+copy : AmiSSL/Developer/include/amissl ppc-amigaos/SDK/include/include_h/amissl
+copy : AmiSSL/Developer/include/clib ppc-amigaos/SDK/include/include_h/clib
+copy : AmiSSL/Developer/include/inline4 ppc-amigaos/SDK/include/include_h/inline4
+copy : AmiSSL/Developer/include/interfaces ppc-amigaos/SDK/include/include_h/interfaces
+copy : AmiSSL/Developer/include/libraries ppc-amigaos/SDK/include/include_h/libraries
+copy : AmiSSL/Developer/include/openssl ppc-amigaos/SDK/include/include_h/openssl
+copy : AmiSSL/Developer/include/proto ppc-amigaos/SDK/include/include_h/proto
+copy : AmiSSL/Developer/xml ppc-amigaos/SDK/include/interfaces
+copy : AmiSSL/Developer/lib/AmigaOS4/clib2 ppc-amigaos/SDK/local/clib2/lib
+copy : AmiSSL/Developer/lib/AmigaOS4/newlib ppc-amigaos/SDK/local/newlib/lib
+copy : AmiSSL/Developer/lib/AmigaOS4/libamisslstubs.a ppc-amigaos/SDK/local/common/lib/libamisslstubs.a

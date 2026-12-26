@@ -35,7 +35,7 @@ script:
      export CXX=g++-8;
      (gmake -j3 min &); while [ ! -f $(realpath build-Darwin)/gcc/_libgcc_done ]; do date; sleep 60; done;
    else
-     make min -j3;
+     make min -j3 TARGET=m68k-amigaos;
    fi
  - tar czf amiga-gcc-${TRAVIS_OS_NAME}.tgz /opt/amiga
  - ls -l
