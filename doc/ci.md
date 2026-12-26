@@ -19,9 +19,27 @@ than the base they were branched from. GitHub refreshes that merge within
 seconds of a push. A pull request with conflicts has no merge to build:
 rebase it first.
 
-The Jenkins check on pull requests is separate: it builds the Docker images
-on jenkins.amigadev.com, including the AmigaOS-native one, from the
-`Dockerfile*` files.
+## Docker and Jenkins
+
+The separate Jenkins check builds the four cross images in `JenkinsEnv.json`
+on amd64 and arm64. Each entry passes its `Target` to Docker as `TARGET`.
+Pull requests build the images without publishing them. On master, Jenkins
+publishes each target's multi-arch image as `amigadev/<target>:latest`.
+
+All three Dockerfiles require `--build-arg TARGET=...`. For example, to
+build the MorphOS cross compiler, then use it to build the compiler that
+runs on MorphOS, run
+
+```sh
+docker build --build-arg TARGET=ppc-morphos -t amigadev/ppc-morphos:latest .
+docker build -f Dockerfile.amiga --build-arg TARGET=ppc-morphos .
+```
+
+`Dockerfile.amiga` uses the selected target as both `HOST` and `TARGET`.
+It takes the bootstrap compiler from `/opt/<target>` in the cross image
+and installs the hosted tools under `/opt/<target>-native`. Set the
+`BASE_IMAGE` build argument to use another image with that cross compiler.
+`Dockerfile.mingw32` keeps the Windows host and builds for the selected target.
 
 ## Compiler targets
 

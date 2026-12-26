@@ -60,7 +60,7 @@ else
   HOST_CXX_FLAGS :=
 endif
 
-ifneq (,$(findstring amigaos,$(HOST)))
+ifeq ($(HOST),m68k-amigaos)
   HOST_CPU_FLAGS := -mcpu=68040 -mhard-float
   HOST_CRT_FLAGS := -mcrt=nix20
   # The AmigaOS libstdc++ supports the old string ABI reliably.  This affects
@@ -975,12 +975,12 @@ endif
 # static libstdc++, so it must be turned off explicitly.
 CONFIG_BINUTILS += --without-python --without-guile --with-static-standard-libraries --disable-source-highlight
 
-ifneq (,$(findstring mingw,$(HOST)))
-  CONFIG_BINUTILS += --enable-plugins
-endif
-
-ifneq (,$(findstring amigaos,$(HOST)))
-  CONFIG_BINUTILS += --disable-gdb --disable-plugins
+ifeq (,$(PPC_TARGET))
+  ifneq (,$(findstring mingw,$(HOST)))
+    CONFIG_BINUTILS += --enable-plugins
+  else ifeq ($(HOST),m68k-amigaos)
+    CONFIG_BINUTILS += --disable-gdb --disable-plugins
+  endif
 endif
 
 ifneq (,$(HOST))
@@ -1046,8 +1046,8 @@ $(BUILD)/binutils/gprof/Makefile: $(PROJECTS)/binutils/configure $(BUILD)/binuti
 # gcc
 
 GCC_LANGUAGES := c,c++
-# The toolchain that runs on AmigaOS has no Objective-C: its cc1obj is 30 MB.
-ifneq ($(HOST),$(TARGET))
+# The classic AmigaOS hosted toolchain omits the 30 MB cc1obj.
+ifneq ($(HOST),m68k-amigaos)
   GCC_LANGUAGES := $(GCC_LANGUAGES),objc
 endif
 ifneq (,$(ADDLANG))
@@ -1057,23 +1057,24 @@ endif
 CONFIG_GCC = --prefix=$(PREFIX) --target=$(TARGET) $(HOST_CONFIGURE) $(CONFIG_VERSION) --enable-languages=$(GCC_LANGUAGES) --enable-version-specific-runtime-libs --disable-libssp --disable-nls --without-zstd  \
 	$(if $(filter ppc-amigaos,$(TARGET)),,--disable-shared) --enable-threads=$(THREADS)
 ifneq (,$(PPC_TARGET))
-  CONFIG_GCC += --disable-bootstrap --disable-fixincludes --disable-libstdcxx-pch \
+  PPC_GCC_CONFIG := --disable-bootstrap --disable-fixincludes --disable-libstdcxx-pch \
 	--disable-libquadmath --disable-libgomp --disable-libsanitizer --with-plugin-ld=no
   # GCC needs a path below the prefix to relocate its sysroot with the driver.
   ifneq (,$(filter ppc-amigaos ppc-warpos,$(TARGET)))
-    CONFIG_GCC += --with-sysroot=$(PREFIX)/. --with-build-sysroot=$(PREFIX)
+    PPC_GCC_CONFIG += --with-sysroot=$(PREFIX)/. --with-build-sysroot=$(PREFIX)
   endif
   ifeq ($(TARGET),ppc-amigaos)
-    CONFIG_GCC += --with-dwarf2 --disable-tls --enable-lto --disable-c++tools
+    PPC_GCC_CONFIG += --with-dwarf2 --disable-tls --enable-lto --disable-c++tools
     # Native AmigaOS thread objects cannot be passed to clib4's pthread functions.
     export glibcxx_cv_PTHREAD_COND_CLOCKWAIT := no
     GCC_TARGET_PREREQ += $(BUILD)/clib2/_done $(BUILD)/clib4/_done
   else ifeq ($(TARGET),ppc-morphos)
-    CONFIG_GCC += --with-sysroot=$(PREFIX)/$(TARGET) --with-build-sysroot=$(PREFIX)/$(TARGET) \
+    PPC_GCC_CONFIG += --with-sysroot=$(PREFIX)/$(TARGET) --with-build-sysroot=$(PREFIX)/$(TARGET) \
       --disable-sjlj-exceptions --enable-multilib
   else ifeq ($(TARGET),ppc-warpos)
-    CONFIG_GCC += --disable-multilib --disable-initfini-array
+    PPC_GCC_CONFIG += --disable-multilib --disable-initfini-array
   endif
+  CONFIG_GCC += $(PPC_GCC_CONFIG)
   GCC_PREREQUISITE_SOURCES += $(BUILD)/ndk-include_ndk
 else
 # m68k has no __float128, so libquadmath's configure decides to build
@@ -1118,7 +1119,7 @@ ifeq (,$(HOST))
 else
   CONFIG_GCC += --disable-werror
 endif
-ifneq (,$(findstring amigaos,$(HOST)))
+ifeq ($(HOST),m68k-amigaos)
 # AmigaOS cannot load shared objects: skip libcc1 (gdb's compile plugin).
 # GCC leaves out lto-plugin by itself and keeps lto1/lto-wrapper, so -flto
 # still works.  Host programs are static anyway; don't add
@@ -1268,7 +1269,7 @@ ifneq (,$(strip $(TARGET_BUILD_TOOLS_PREREQ)))
   TARGET_BUILD_BINUTILS_CONFIG := --prefix=$(TARGET_BUILD_TOOLS_PREFIX) \
       --build=$(TARGET_BUILD_MACHINE) --host=$(TARGET_BUILD_MACHINE) \
       --target=$(TARGET) --disable-werror --disable-nls --without-msgpack \
-      --disable-gdb --disable-gdbserver --enable-plugins
+      --disable-gdb --disable-gdbserver $(if $(PPC_TARGET),--disable-plugins,--enable-plugins)
   # This gcc builds no target libraries, so it must not link libatomic:
   # the target libraries' configure link tests use it before there is one
   TARGET_BUILD_GCC_CONFIG := --prefix=$(TARGET_BUILD_TOOLS_PREFIX) \
@@ -1278,9 +1279,15 @@ ifneq (,$(strip $(TARGET_BUILD_TOOLS_PREREQ)))
       --disable-bootstrap --disable-libssp --disable-nls --without-zstd \
       --disable-shared --disable-werror --enable-threads=$(THREADS) \
       --disable-libatomic \
-      --with-headers=$(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/ \
       --with-build-time-tools=$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/bin \
       --with-gmp=/usr --with-mpfr=/usr --with-mpc=/usr
+  ifneq (,$(PPC_TARGET))
+    TARGET_BUILD_GCC_CONFIG += $(filter-out --disable-bootstrap --enable-lto,$(PPC_GCC_CONFIG))
+    TARGET_BUILD_HEADERS := $(BUILD)/ndk-include_ndk
+  else
+    TARGET_BUILD_GCC_CONFIG += --with-headers=$(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/
+    TARGET_BUILD_HEADERS := $(PROJECTS)/newlib-cygwin/newlib/configure
+  endif
 
   $(TARGET_BUILD_TOOLS_PREREQ): $(TARGET_BUILD_TOOLS_BUILD)/gcc/_done
 	touch $@
@@ -1297,15 +1304,17 @@ ifneq (,$(strip $(TARGET_BUILD_TOOLS_PREREQ)))
   $(TARGET_BUILD_TOOLS_BUILD)/gcc/_done: $(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
 	$(L0)"make build-to-target gcc"$(L1) $(TARGET_BUILD_TOOLS_ENV) $(MAKE) -C $(TARGET_BUILD_TOOLS_BUILD)/gcc all-gcc $(L2)
 	$(L0)"install build-to-target gcc"$(L1) $(TARGET_BUILD_TOOLS_ENV) $(MAKE) -C $(TARGET_BUILD_TOOLS_BUILD)/gcc install-gcc $(L2)
+ifeq (,$(PPC_TARGET))
 	if [ -d "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/sys-include" ] && [ ! -L "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/sys-include" ]; then \
 		mv "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/sys-include" "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/bootstrap-sys-include"; \
 	fi
 	for dir in include sys-include ndk-include ndk13-include libnix ixemul clib2; do \
 		ln -sfn "$(PREFIX)/$(TARGET)/$$dir" "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/$$dir"; \
 	done
+endif
 	touch $@
 
-  $(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile: $(BUILD)/build-tools-gcc.configure $(PROJECTS)/gcc/configure $(PROJECTS)/newlib-cygwin/newlib/configure $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
+  $(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile: $(BUILD)/build-tools-gcc.configure $(PROJECTS)/gcc/configure $(TARGET_BUILD_HEADERS) $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
 	mkdir -p $(@D)
 	$(L0)"configure build-to-target gcc"$(L1) cd $(@D) && $(TARGET_BUILD_GCC_CONFIGURE) $(L2)
 endif

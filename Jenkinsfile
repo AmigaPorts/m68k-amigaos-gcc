@@ -86,7 +86,10 @@ def buildStep(buildConf, DOCKER_ROOT, DOCKERIMAGE, DOCKERTAG, DOCKERFILE, BUILD_
 			tag = "${DOCKERTAG}";
 		}
 
-		def buildArgs = "--build-arg BUILDENV=${buildenv} --build-arg PATHPREFIX=${buildConf.PathPrefix} --build-arg GCC_BRANCH=${buildConf.GCCBranch} --build-arg BINUTILS_BRANCH=${buildConf.BinutilsBranch} --network=host --pull -f ${DOCKERFILE} .";
+		if (!buildConf.Target?.trim()) {
+			error("Missing Target for ${DOCKERIMAGE} in JenkinsEnv.json")
+		}
+		def buildArgs = "--build-arg BUILDENV=${buildenv} --build-arg TARGET=${buildConf.Target} --build-arg PATHPREFIX=${buildConf.PathPrefix} --build-arg GCC_BRANCH=${buildConf.GCCBranch} --build-arg BINUTILS_BRANCH=${buildConf.BinutilsBranch} --network=host --pull -f ${DOCKERFILE} .";
 		docker.withRegistry("https://index.docker.io/v1/", "dockerhub") {
 			def customImage
 			stage("Building ${DOCKERIMAGE}:${tag}...") {
@@ -156,7 +159,9 @@ def buildManifest(DOCKER_ROOT, DOCKERIMAGE, DOCKERTAG, DOCKERFILE, PLATFORMS, BU
 			}
 		}
 
-		parallel branches;
+		if (branches) {
+			parallel branches;
+		}
 	} catch(err) {
 		notifyFailure(labels, "${DOCKER_ROOT}/${DOCKERIMAGE}:${tag}")
 		throw err
