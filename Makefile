@@ -1731,11 +1731,14 @@ libgcc: $(BUILD)/gcc/_libgcc_done
 # configure.ac), so its objects don't follow the headers they were compiled
 # against, nor the compiler that compiled them: a changed gthread header leaves
 # calls to functions that libgcc no longer has, and a new compiler leaves code
-# it would no longer generate.  When one of these changes, drop libstdc++'s
-# build, the default multilib's and every other multilib's under it, and
-# all-target configures and builds them again.  A new compiler drops all
-# target libraries: libgcc, libatomic and libobjc don't follow it either.
+# it would no longer generate.  Its Makefile doesn't follow configure.host
+# either, which sets configure's results for AmigaOS.  When one of these
+# changes, drop libstdc++'s build, the default multilib's and every other
+# multilib's under it, and all-target configures and builds them again.  A new
+# compiler drops all target libraries: libgcc, libatomic and libobjc don't
+# follow it either.
 LIBSTDCXX_HEADERS := $(wildcard \
+	$(PROJECTS)/gcc/libstdc++-v3/configure.host \
 	$(PROJECTS)/gcc/libgcc/gthr-amigaos.h \
 	$(PROJECTS)/gcc/gcc/config/m68k/benaphore.h \
 	$(PROJECTS)/aros-stuff/pthreads/pthread.h) \
