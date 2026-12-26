@@ -38,10 +38,6 @@
       url = "github:AmigaPorts/lha/master";
       flake = false;
     };
-    libdebug = {
-      url = "github:AmigaPorts/libdebug/master";
-      flake = false;
-    };
     libnix = {
       url = "github:AmigaPorts/libnix/master";
       flake = false;
