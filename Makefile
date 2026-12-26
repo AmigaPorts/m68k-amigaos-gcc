@@ -1038,8 +1038,9 @@ endif
 ifneq (,$(ADDLANG))
   GCC_LANGUAGES := $(GCC_LANGUAGES),$(ADDLANG)
 endif
+# The OS4 driver links libgcc_eh.a, built alongside libgcc.so.
 CONFIG_GCC = --prefix=$(PREFIX) --target=$(TARGET) $(HOST_CONFIGURE) $(CONFIG_VERSION) --enable-languages=$(GCC_LANGUAGES) --enable-version-specific-runtime-libs --disable-libssp --disable-nls --without-zstd  \
-	--disable-shared --enable-threads=$(THREADS)
+	$(if $(filter ppc-amigaos,$(TARGET)),,--disable-shared) --enable-threads=$(THREADS)
 ifneq (,$(PPC_TARGET))
   CONFIG_GCC += --disable-bootstrap --disable-fixincludes --disable-libstdcxx-pch \
 	--disable-libquadmath --disable-libgomp --disable-libsanitizer --with-plugin-ld=no
@@ -1179,6 +1180,11 @@ ifneq (,$(HOST))
       GCC_TARGET_MAKE_FLAGS += $(GCC_TARGET_TOOL_ENV)
     endif
   endif
+endif
+
+ifeq ($(TARGET),ppc-amigaos)
+  # The default is newlib. These clib2 and clib4 builds have no SPE startup files.
+  GCC_BUILD_MAKE_FLAGS += MULTILIB_REQUIRED="mcrt=clib2 mcrt=clib4 mcrt=clib2/msoft-float"
 endif
 
 # The directories with the compiler's sources and headers.  gcc/ginclude has
@@ -1900,7 +1906,7 @@ $(BUILD)/clib2/_done: $(DOWNLOAD)/$(os4-clib2_ARCHIVE) $(BUILD)/gcc/_done
 	tar xzf $< --strip-components=1 -C $(@D)
 	$(L0)"make clib2"$(L1) $(MAKE) -C $(@D)/library -f GNUmakefile.os4 $(OS4_CLIB_FLAGS) \
 	  CC="$(TARGET)-gcc -Wno-error=int-conversion -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration" $(L2)
-	rsync -a --no-group $(@D)/library/{include,lib} $(@D)/LICENSE $(OS4_SDK)/clib2/
+	rsync -a --no-group $(@D)/library/{include,lib,lib.threadsafe} $(@D)/LICENSE $(OS4_SDK)/clib2/
 	echo "done" >$@
 
 # clib4's crtbegin defines its own .eh_frame marker.

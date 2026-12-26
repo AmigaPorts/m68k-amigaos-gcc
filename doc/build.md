@@ -125,7 +125,11 @@ For example, `make TARGET=ppc-morphos ndk` installs just its SDK and
 
 For PowerPC, `all` builds binutils and the C and C++ cross compilers.
 AmigaOS 4 defaults to newlib. The build also compiles clib2 and clib4
-from source and installs them in the SDK for `-mcrt=clib2` and `-mcrt=clib4`.
+from source and installs them in the SDK for `-mcrt=clib2`,
+`-mcrt=clib2-ts` and `-mcrt=clib4`. For dynamic linking with the C driver,
+use `-use-dynld -athread=native`. These libraries lack the SPE startup
+files needed to link A1222 programs with `-mcpu=8548`.
+
 MorphOS defaults to ixemul. WarpOS uses the SDK's startup objects,
 libgccwos and C++ libraries.
 
