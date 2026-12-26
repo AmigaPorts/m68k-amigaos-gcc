@@ -221,8 +221,8 @@ jobs:
       SIMULATOR: ${{ inputs.simulator || 'volamos' }}
       MAKE_ARGS: >-
         ${{ inputs.make_args
-            || (matrix.target == 'ppc-amigaos' && 'all-dist package check-binutils-ld check-sfdc')
-            || (matrix.target != 'm68k-amigaos' && 'all-dist package check-binutils-ld')
+            || (matrix.target == 'ppc-amigaos' && 'all-dist package check-binutils check-sfdc')
+            || (matrix.target != 'm68k-amigaos' && 'all-dist package check-binutils')
             || format('all-dist package check-gdb-libpython {0}{1}{2}',
                       inputs.run_testsuite && 'check' || 'check-fast check-gcc-fast',
                       inputs.run_cxx_testsuite && ' check-gcc-c++' || '',
@@ -479,6 +479,8 @@ jobs:
           name: testsuite-results-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}
           path: |
             *.summary.txt
+            build-*/binutils/gas/testsuite/gas.sum
+            build-*/binutils/gas/testsuite/gas.log
             build-*/binutils/ld/ld.sum
             build-*/binutils/ld/ld.log
             build-*/gcc/gcc/testsuite/gcc/gcc-execute*.sum

@@ -2385,20 +2385,26 @@ check-libc:
 check: check-fast check-libc check-gcc
 check-libc check-gcc: $(MIN_IF_MISSING) $(SIM_PREREQ)
 
-# The gas and ld dump tests for the hunk target run on the build machine under DejaGnu.
+# The gas and ld dump tests run on the build machine under DejaGnu.
 # The gas m68k tests written for ELF expect % register syntax and fail on this target,
 # so gas's own exit status is ignored and only the Amiga tests decide.
 .PHONY: check-binutils
 check-binutils: check-binutils-gas check-binutils-ld
 
 .PHONY: check-binutils-gas
+ifneq (,$(PPC_TARGET))
+check-binutils-gas: gas-tests = ppc.exp
+else
+check-binutils-gas: gas-tests = all.exp
+check-binutils-gas: gas-filter = .*[Aa]miga
+endif
 check-binutils-gas: $(BINUTILS_IF_MISSING)
 	@rm -f $(BUILD)/binutils/gas/testsuite/gas.sum
-	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/binutils/gas check "RUNTESTFLAGS=all.exp" || true$(L2)
-	@{ echo '----- gas -----'; grep -E '^(PASS|FAIL|ERROR|XPASS|UNRESOLVED).*[Aa]miga' $(BUILD)/binutils/gas/testsuite/gas.sum 2>/dev/null || echo '(no tests run)'; } | tee $@.summary.txt
+	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/binutils/gas check "RUNTESTFLAGS=$(gas-tests)" $(if $(gas-filter),|| true)$(L2)
+	@{ echo '----- gas -----'; grep -E '^(PASS|FAIL|ERROR|XPASS|UNRESOLVED)$(gas-filter)' $(BUILD)/binutils/gas/testsuite/gas.sum 2>/dev/null || echo '(no tests run)'; } | tee $@.summary.txt
 	@echo "results: $(BUILD)/binutils/gas/testsuite/gas.{sum,log}"
-	@grep -qE '^PASS.*[Aa]miga' $(BUILD)/binutils/gas/testsuite/gas.sum
-	@! grep -qE '^(FAIL|ERROR|XPASS|UNRESOLVED).*[Aa]miga' $(BUILD)/binutils/gas/testsuite/gas.sum
+	@grep -qE '^PASS$(gas-filter)' $(BUILD)/binutils/gas/testsuite/gas.sum
+	@! grep -qE '^(FAIL|ERROR|XPASS|UNRESOLVED)$(gas-filter)' $(BUILD)/binutils/gas/testsuite/gas.sum
 
 .PHONY: check-binutils-ld
 ifeq ($(TARGET),ppc-morphos)

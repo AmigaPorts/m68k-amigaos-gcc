@@ -23,7 +23,8 @@ just that).
 
 ## Running
 
-Run the linker tests with `make check-binutils-ld TARGET=<target>`.
+Run the assembler and linker tests with `make check-binutils TARGET=<target>`.
+Use `check-binutils-gas` or `check-binutils-ld` to run either suite on its own.
 The m68k and WarpOS builds exercise the Hunk linker. MorphOS checks
 loader relocations, SDK compatibility and a two-file GCC link.
 AmigaOS 4 checks base-relative addressing.
