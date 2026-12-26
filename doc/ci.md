@@ -23,6 +23,19 @@ The Jenkins check on pull requests is separate: it builds the Docker images
 on jenkins.amigadev.com, including the AmigaOS-native one, from the
 `Dockerfile*` files.
 
+## Compiler targets
+
+Full Linux and macOS builds of GCC 16.2 run four jobs in parallel.
+Each runs `make all-dist` and `make package` and uploads its own tarball
+with the installed NDK or SDK. The `m68k-amigaos` job runs its tests.
+The `ppc-amigaos`, `ppc-morphos` and `ppc-warpos` jobs unpack their
+tarballs and link C and C++17 programs with the packaged compilers.
+A failure in any target fails the workflow.
+The AmigaOS and Windows hosted builds still target m68k.
+
+An explicit make request runs once. It defaults to m68k and accepts
+the same `TARGET` selection as a [local build](build.md#powerpc-cross-compilers).
+
 ## /ci comments
 
 ```
@@ -38,13 +51,14 @@ is a separate job, and they all run in parallel. For example:
 /ci linux-arm make check-gcc-c board=volamos/-mcrt=newlib
 /ci linux-arm make all all-sdk libpng check-gcc-c++
 /ci linux binutils=my-fix make check-gcc-c
+/ci linux make all package TARGET=ppc-morphos
 ```
 
 A `<module>=<branch>` word builds that module, named as in `default-repos`,
 from another branch of its repository.
 
-The words after `make` go to make as they are. Without `make`, the platform
-builds the whole distribution and runs the fast tests:
+The words after `make` go to make as they are. Without `make`, Linux and
+macOS run the full builds above. The m68k job runs
 
 ```
 make all-dist package check-gdb-libpython check-fast check-gcc-fast
@@ -143,7 +157,8 @@ also uploads the toolchain tarball, even when a test after `package` failed.
 
 Pushing a `v*` tag runs `release.yml`. It builds every module at the
 `m68k-amigaos-gcc-<tag>` tag that `make release-tag` made in it, and fails
-if a module lacks that tag. It runs `make check` on arm64 Linux as a release
-gate, in a build of its own, builds the Linux, macOS, AmigaOS and Windows
-packages, and publishes them as a GitHub release, with the tag message as the
-release notes. [releng.md](releng.md) describes how to make a release.
+if a module lacks that tag. A separate arm64 Linux job runs `make check`
+for m68k. GitHub releases include Linux and macOS packages for all four
+targets and AmigaOS and Windows packages for m68k. The tag message
+supplies the release notes. [releng.md](releng.md) describes how to make
+a release.

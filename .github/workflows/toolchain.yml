@@ -123,6 +123,7 @@ jobs:
     # else the event's ref
     outputs:
       platform: ${{ inputs.platform }}
+      targets: ${{ steps.targets.outputs.targets }}
       checkout_ref: ${{ inputs.checkout_ref || github.ref }}
       # the pull request heads the pending status went to, if any
       pr_heads: ${{ steps.pr-status.outputs.heads }}
@@ -164,19 +165,46 @@ jobs:
           fi
           cat .repos
 
+      # Full cross builds use every target supported by the current GCC.
+      # A make request selects one target, just as on the command line.
+      - name: Select compiler targets
+        id: targets
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          MAKE_ARGS: ${{ inputs.make_args }}
+        run: |
+          ppc=$(make -s print-PPC_TARGETS)
+          python3 - "$ppc" >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os, shlex, sys
+          ppc = sys.argv[1].split()
+          targets = ["m68k-amigaos"]
+          if os.environ["MAKE_ARGS"]:
+              for arg in shlex.split(os.environ["MAKE_ARGS"]):
+                  if arg.startswith("TARGET="):
+                      target = arg.split("=", 1)[1]
+                      if target not in ["m68k-amigaos", *ppc]:
+                          sys.exit(f"Unknown compiler target: {target}")
+                      targets = [target]
+          elif os.environ["GCC_VER"] == "16.2" and os.environ["PLATFORM"] not in ('ci-amigaos', 'ci-mingw'):
+              targets.extend(ppc)
+          print("targets=" + json.dumps(targets))
+          PY
+
       - uses: actions/upload-artifact@v7
         with:
-          name: module-refs
+          name: module-refs-${{ inputs.runner || 'ubuntu-24.04' }}
           path: .repos
           include-hidden-files: true
 
   build:
     # each /ci line starts its own run of this job: name it after the
     # platform, or a PR's checks list keeps only the latest of them
-    name: build (${{ needs.refs.outputs.platform || github.event_name }}${{ inputs.make_args != '' && format(' make {0}', inputs.make_args) || '' }})
+    name: build ${{ matrix.target }} (${{ needs.refs.outputs.platform || github.event_name }}${{ inputs.make_args != '' && format(' make {0}', inputs.make_args) || '' }})
     needs: refs
-    outputs:
-      package_filename: ${{ steps.package.outputs.filename }}
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.refs.outputs.targets) }}
     # every platform but ci-mingw, which cross-builds from a container
     if: needs.refs.outputs.platform != 'ci-mingw'
     # the testsuites run on arm64, whose 4 vCPUs build and test faster
@@ -188,14 +216,14 @@ jobs:
           || 'ubuntu-24.04' }}
     timeout-minutes: 300
     env:
+      CROSS_TARGET: ${{ matrix.target }}
       # What the job runs, as make arguments: a /ci comment's or a
-      # dispatch's, else (a release, a dispatch without them, and /ci
-      # without make) the whole distribution and the fast tests, or make
-      # check with run_testsuite.  The gcc testsuites run on volamos, or on
-      # vamos for comparison (simulator=vamos)
+      # dispatch's, else build and package each toolchain.
+      # Run the fast tests for m68k. The m68k gcc testsuites run on volamos or vamos.
       SIMULATOR: ${{ inputs.simulator || 'volamos' }}
       MAKE_ARGS: >-
         ${{ inputs.make_args
+            || (matrix.target != 'm68k-amigaos' && format('all-dist package TARGET={0}', matrix.target))
             || format('all-dist package check-gdb-libpython {0}{1}{2}',
                       inputs.run_testsuite && 'check' || 'check-fast check-gcc-fast',
                       inputs.run_cxx_testsuite && ' check-gcc-c++' || '',
@@ -223,7 +251,7 @@ jobs:
 
       # PREFIX reaches every make invocation through the environment
       - name: Set prefix
-        run: echo "PREFIX=$HOME/m68k-amigaos-gcc-$GCC_VER" >> $GITHUB_ENV
+        run: echo "PREFIX=$HOME/$CROSS_TARGET-gcc-$GCC_VER" >> "$GITHUB_ENV"
 
       - name: Install build dependencies (Linux)
         if: runner.os == 'Linux'
@@ -279,13 +307,13 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.ccache
-          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ env.GCC_VER }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-${{ env.GCC_VER }}-
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ env.GCC_VER }}-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-${{ runner.os }}-${{ runner.arch }}-${{ env.GCC_VER }}-${{ matrix.target }}-
 
       - name: Download the module refs
         uses: actions/download-artifact@v8
         with:
-          name: module-refs
+          name: module-refs-${{ inputs.runner || 'ubuntu-24.04' }}
 
       # build with a pull request from another module's repo: each word in
       # repos is module=branch, or module=URL#branch for a fork
@@ -296,6 +324,8 @@ jobs:
         run: .github/scripts/override-repos.sh
 
       - name: Fetch sources
+        env:
+          TARGET: ${{ matrix.target }}
         run: make update
 
       # provenance for the whole build, independent of the testsuite
@@ -303,15 +333,15 @@ jobs:
         run: scripts/manifest --markdown >> $GITHUB_STEP_SUMMARY
 
       - name: Install testsuite dependencies (Linux)
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.target == 'm68k-amigaos'
         run: sudo apt-get install -y --no-install-recommends dejagnu shellcheck
 
       - name: Install testsuite dependencies (macOS)
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && matrix.target == 'm68k-amigaos'
         run: brew install dejagnu shellcheck
 
       - name: Install amitools (vamos)
-        if: env.SIMULATOR == 'vamos'
+        if: matrix.target == 'm68k-amigaos' && env.SIMULATOR == 'vamos'
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             sudo apt-get install -y --no-install-recommends python3-dev python3-venv
@@ -323,6 +353,7 @@ jobs:
       # One make per target, in order, stopping at the first that fails.
       # VAR=value words go to every target.
       - name: make ${{ env.MAKE_ARGS }}
+        id: make
         run: |
           # split as a shell would, so that a quoted VAR="a b" keeps its spaces
           vars=() targets=()
@@ -330,11 +361,44 @@ jobs:
             case $w in *=*) vars+=("$w") ;; *) targets+=("$w") ;; esac
           done < <(python3 -c 'import shlex, sys; [print(w) for w in shlex.split(sys.argv[1])]' "$MAKE_ARGS")
           for t in "${targets[@]}"; do
-            make -j $NPROC "$t" ${vars[@]+"${vars[@]}"}
+            make -j "$NPROC" "$t" ${vars[@]+"${vars[@]}"}
+            case $t in all|all-dist|min) echo "built=true" >> "$GITHUB_OUTPUT" ;; esac
           done
 
+      # Also look up the package when a later test failed.
+      - name: Package name
+        id: package
+        if: ${{ !cancelled() }}
+        env:
+          TARGET: ${{ matrix.target }}
+        run: echo "filename=$(make -s print-PACKAGE_FILENAME)" >> "$GITHUB_OUTPUT"
+
+      - name: Link PowerPC C and C++ programs
+        if: matrix.target != 'm68k-amigaos' && steps.make.outputs.built == 'true'
+        env:
+          PACKAGE: ${{ steps.package.outputs.filename }}
+        run: |
+          # Exercise the installed SDK from the unpacked distribution.
+          if [ -f "$PACKAGE" ]; then
+            tar -xJf "$PACKAGE" -C "$RUNNER_TEMP"
+            PREFIX="$RUNNER_TEMP/${PREFIX##*/}"
+            sysroot=$("$PREFIX/bin/$CROSS_TARGET-gcc" -print-sysroot)
+            [[ "$(realpath "$sysroot")/" == "$(realpath "$PREFIX")/"* ]]
+          fi
+          export PATH="$PREFIX/bin:$PATH"
+          "$CROSS_TARGET-gcc" -O2 -x c -o "$RUNNER_TEMP/hello-c" - <<'EOF'
+          #include <stdio.h>
+          int main(void) { return puts("Hello") < 0; }
+          EOF
+          "$CROSS_TARGET-g++" -std=c++17 -O2 -x c++ -o "$RUNNER_TEMP/hello-cxx" - <<'EOF'
+          #include <iostream>
+          #include <string>
+          int main() { std::cout << std::string("Hello") << std::endl; }
+          EOF
+          file "$RUNNER_TEMP/hello-c" "$RUNNER_TEMP/hello-cxx"
+
       - name: Testsuite summaries
-        if: always()
+        if: always() && matrix.target == 'm68k-amigaos'
         run: |
           { echo '```'; cat *.summary.txt 2>/dev/null || true; echo '```'; } >> $GITHUB_STEP_SUMMARY
 
@@ -343,13 +407,7 @@ jobs:
         run: |
           { echo '```'; ccache -s || true; echo '```'; } >> $GITHUB_STEP_SUMMARY
 
-      # also when a make failed, for the upload below
-      - name: Package name
-        id: package
-        if: ${{ !cancelled() }}
-        run: echo "filename=$(make -s print-PACKAGE_FILENAME)" >> "$GITHUB_OUTPUT"
-
-      # a release build must have its tarball; other runs, such as the
+      # A full build must have its tarball. Custom builds, such as the
       # release's make check, only when they built one.  Not zipped: the
       # artifact is the tarball itself, named after it.  Uploaded when a test
       # after package failed too, to debug it with; release.yml publishes
@@ -361,14 +419,14 @@ jobs:
         with:
           path: ${{ steps.package.outputs.filename }}
           archive: false
-          if-no-files-found: ${{ startsWith(github.ref, 'refs/tags/') && inputs.make_args == '' && 'error' || 'ignore' }}
+          if-no-files-found: ${{ inputs.make_args == '' && 'error' || 'ignore' }}
 
       # the configure logs too: a configure failure only says "see config.log"
       - name: Upload build logs on failure
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: build-logs-${{ runner.os }}
+          name: build-logs-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}
           path: |
             log/
             build-*/*/config.log
@@ -377,10 +435,10 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload testsuite results
-        if: always()
+        if: always() && matrix.target == 'm68k-amigaos'
         uses: actions/upload-artifact@v7
         with:
-          name: testsuite-results-${{ runner.os }}
+          name: testsuite-results-${{ runner.os }}-${{ runner.arch }}
           path: |
             *.summary.txt
             build-*/gcc/gcc/testsuite/gcc/gcc-execute*.sum
@@ -433,7 +491,9 @@ jobs:
       - name: Download the cross toolchain
         uses: actions/download-artifact@v8
         with:
-          name: ${{ needs.build.outputs.package_filename }}
+          # Only the Linux m68k job supplies the bootstrap compiler.
+          pattern: m68k-amigaos-gcc-*-linux.tar.xz
+          merge-multiple: true
 
       # make package archives from the parent of PREFIX, so the tarball's top
       # directory is the prefix basename: unpacking it in $HOME restores the
@@ -451,7 +511,7 @@ jobs:
       - name: Download the module refs
         uses: actions/download-artifact@v8
         with:
-          name: module-refs
+          name: module-refs-${{ inputs.runner || 'ubuntu-24.04' }}
 
       - name: Build AmigaOS hosted toolchain
         env:
@@ -580,7 +640,7 @@ jobs:
       - name: Download the module refs
         uses: actions/download-artifact@v8
         with:
-          name: module-refs
+          name: module-refs-${{ inputs.runner || 'ubuntu-24.04' }}
 
       - name: Build MinGW hosted toolchain
         id: version

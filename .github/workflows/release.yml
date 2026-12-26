@@ -48,7 +48,7 @@ jobs:
       - name: Download toolchain packages
         uses: actions/download-artifact@v8
         with:
-          pattern: m68k-amigaos-gcc-*
+          pattern: '*-gcc-*'
           merge-multiple: true
 
       - name: Create release
@@ -62,5 +62,5 @@ jobs:
           # --notes-file, so a tag message or commit subject can never be
           # read as workflow syntax the way a $GITHUB_OUTPUT heredoc can.
           git tag -l --format='%(contents:body)' "$TAG" > notes.md
-          gh release create "$TAG" m68k-amigaos-gcc-* \
+          gh release create "$TAG" ./*-gcc-* \
             --title "Release ${TAG#v}" --notes-file notes.md
