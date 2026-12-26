@@ -119,16 +119,19 @@ For example, `make TARGET=ppc-morphos ndk` installs just its SDK and
 
 | Target | SDK archive | Target files under the prefix |
 |---|---|---|
-| `ppc-amigaos` | Hyperion SDK 54.25 | `ppc-amigaos/SDK/` with the OS4 and ExecSG headers, newlib and clib2 |
+| `ppc-amigaos` | Hyperion SDK 54.25 | `ppc-amigaos/SDK/` with the OS4 and ExecSG headers and newlib |
 | `ppc-morphos` | MorphOS SDK 20260529 | `ppc-morphos/` with the ABox headers, ixemul and libnix files |
 | `ppc-warpos` | Aminet ppc-warpos-gcc | `ppc-warpos/` with WarpOS headers, newlib, startup objects and Hunk runtime libraries |
 
 For PowerPC, `all` builds binutils and the C and C++ cross compilers.
-The default runtime is newlib for AmigaOS 4, ixemul for MorphOS and
-the bundled WarpOS runtime for WarpOS. The build downloads and checks
-the archives listed in `default-archives`. The SDKs have their own
-redistribution terms. Keep the installation local unless you have
-permission to distribute those files.
+AmigaOS 4 defaults to newlib. The build also compiles clib2 and clib4
+from source and installs them in the SDK for `-mcrt=clib2` and `-mcrt=clib4`.
+MorphOS defaults to ixemul. WarpOS uses the SDK's startup objects,
+libgccwos and C++ libraries.
+
+The build downloads and checks the archives listed in `default-archives`.
+The SDKs have their own redistribution terms. Keep the installation
+local unless you have permission to distribute those files.
 
 ## Beyond `make all`
 

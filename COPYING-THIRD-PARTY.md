@@ -4,6 +4,7 @@
 * aros-stuff: libpthread, Copyright (C) 2014 Szilard Biro.
 * binutils and gdb: Free Software Foundation, GNU GENERAL PUBLIC LICENSE V3.
 * clib2: Copyright (c) 2002-2015 by Olaf Barthel, BSD 3-Clause License.
+* clib4 for AmigaOS 4, copyright (c) 2016 Olaf Barthel and 2021 Clib4Developers, BSD 3-Clause License. See also LICENSE-GPL and LICENSE-OPENLIBM installed with clib4.
 * fd2pragma: Dirk Stoecker, public domain.
 * fd2sfd's inline/alib.h: Martin Blom et al, GNU GENERAL PUBLIC LICENSE V2.
 * freetype: David Turner, Robert Wilhelm, Werner Lemberg et al, the FreeType License or GNU GENERAL PUBLIC LICENSE V2, at your choice.

@@ -732,6 +732,12 @@ clean-ixemul:
 clean-clib2:
 	rm -rf $(BUILD)/clib2
 
+ifeq ($(TARGET),ppc-amigaos)
+.PHONY: clean-clib4
+clean-clib4:
+	rm -rf $(BUILD)/clib4
+endif
+
 .PHONY: clean-libdebug
 clean-libdebug:
 	rm -rf $(BUILD)/libdebug
@@ -864,6 +870,9 @@ update-libpthread: $(PROJECTS)/aros-stuff/pthreads/Makefile
 
 .PHONY: update-ndk
 update-ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha
+ifeq ($(TARGET),ppc-amigaos)
+update-ndk: $(DOWNLOAD)/$(os4-clib2_ARCHIVE) $(DOWNLOAD)/$(os4-clib4_ARCHIVE)
+endif
 
 .PHONY: update-newlib
 update-newlib: $(PROJECTS)/newlib-cygwin/newlib/configure
@@ -1032,14 +1041,18 @@ endif
 CONFIG_GCC = --prefix=$(PREFIX) --target=$(TARGET) $(HOST_CONFIGURE) $(CONFIG_VERSION) --enable-languages=$(GCC_LANGUAGES) --enable-version-specific-runtime-libs --disable-libssp --disable-nls --without-zstd  \
 	--disable-shared --enable-threads=$(THREADS)
 ifneq (,$(PPC_TARGET))
-  CONFIG_GCC += --disable-bootstrap --disable-multilib --disable-fixincludes --disable-libstdcxx-pch \
+  CONFIG_GCC += --disable-bootstrap --disable-fixincludes --disable-libstdcxx-pch \
 	--disable-libquadmath --disable-libgomp --disable-libsanitizer --with-plugin-ld=no
   ifeq ($(TARGET),ppc-amigaos)
-    CONFIG_GCC += --with-dwarf2 --disable-tls
+    CONFIG_GCC += --with-dwarf2 --disable-tls --enable-lto --disable-c++tools
+    # Native AmigaOS thread objects cannot be passed to clib4's pthread functions.
+    export glibcxx_cv_PTHREAD_COND_CLOCKWAIT := no
+    GCC_TARGET_PREREQ += $(BUILD)/clib2/_done $(BUILD)/clib4/_done
   else ifeq ($(TARGET),ppc-morphos)
-    CONFIG_GCC += --with-sysroot=$(PREFIX)/$(TARGET) --disable-sjlj-exceptions
+    CONFIG_GCC += --with-sysroot=$(PREFIX)/$(TARGET) --with-build-sysroot=$(PREFIX)/$(TARGET) \
+      --disable-sjlj-exceptions --disable-multilib
   else ifeq ($(TARGET),ppc-warpos)
-    CONFIG_GCC += --with-sysroot=$(PREFIX)
+    CONFIG_GCC += --with-sysroot=$(PREFIX) --disable-multilib --disable-initfini-array
   endif
   GCC_PREREQUISITE_SOURCES += $(BUILD)/ndk-include_ndk
 else
@@ -1590,13 +1603,13 @@ else ifeq ($(TARGET),ppc-warpos)
 	  rsync -a --no-group gg/ppc-warpos/ $(PREFIX)/$(TARGET)/ $(L2)
 else
 	$(L0)"unpack $(TARGET) sdk"$(L1) cd $(BUILD)/ndk-include && \
-	  $(LHA_FOR_BUILD) xf $< SDK_Install/{base,execsg_sdk-54.32,newlib-53.87,clib2}.lha && \
-	  for archive in base execsg_sdk-54.32 newlib-53.87 clib2; do \
+	  $(LHA_FOR_BUILD) xf $< SDK_Install/{base,execsg_sdk-54.32,newlib-53.87}.lha && \
+	  for archive in base execsg_sdk-54.32 newlib-53.87; do \
 	    $(LHA_FOR_BUILD) xf SDK_Install/$$archive.lha || exit 1; \
 	  done && \
 	  mkdir -p $(PREFIX)/$(TARGET)/SDK/include && \
 	  rsync -a --no-group Include/ $(PREFIX)/$(TARGET)/SDK/include/ && \
-	  rsync -a --no-group newlib clib2 local $(PREFIX)/$(TARGET)/SDK/ $(L2)
+	  rsync -a --no-group newlib local $(PREFIX)/$(TARGET)/SDK/ $(L2)
 endif
 	echo "done" >$@
 else
@@ -1817,8 +1830,8 @@ $(BUILD)/gcc/_libgcc_done: $(BUILD)/gcc/_done $(BUILD)/ndk-include_ndk $(GCC_TAR
 ifeq ($(TARGET),ppc-warpos)
 	test -f $(PREFIX)/$(TARGET)/lib/libgccwos.a
 else
-	$(L0)"make libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) all-target-libgcc all-target-libstdc++-v3 $(L2)
-	$(L0)"install libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) install-target-libgcc install-target-libstdc++-v3 $(L2)
+	$(L0)"make libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) all-target-libgcc all-target-libatomic all-target-libstdc++-v3 $(L2)
+	$(L0)"install libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) install-target-libgcc install-target-libatomic install-target-libstdc++-v3 $(L2)
 endif
 	echo "done" >$@
 else
@@ -1875,6 +1888,33 @@ $(BUILD)/libnix/libb/libnix4.library: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/
 .PHONY: clib2
 clib2: $(BUILD)/clib2/_done
 
+ifeq ($(TARGET),ppc-amigaos)
+# Build the C libraries before configuring the corresponding GCC multilibs.
+OS4_SDK := $(PREFIX)/$(TARGET)/SDK
+OS4_CLIB_FLAGS := AR="$(TARGET)-ar -q" RANLIB="$(TARGET)-ranlib"
+# The library makefiles set their own target CFLAGS and use VERBOSE as a command prefix.
+$(BUILD)/clib2/_done $(BUILD)/clib4/_done: private MAKEOVERRIDES :=
+
+$(BUILD)/clib2/_done: $(DOWNLOAD)/$(os4-clib2_ARCHIVE) $(BUILD)/gcc/_done
+	mkdir -p $(@D) $(OS4_SDK)/clib2
+	tar xzf $< --strip-components=1 -C $(@D)
+	$(L0)"make clib2"$(L1) $(MAKE) -C $(@D)/library -f GNUmakefile.os4 $(OS4_CLIB_FLAGS) \
+	  CC="$(TARGET)-gcc -Wno-error=int-conversion -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration" $(L2)
+	rsync -a --no-group $(@D)/library/{include,lib} $(@D)/LICENSE $(OS4_SDK)/clib2/
+	echo "done" >$@
+
+# clib4's crtbegin defines its own .eh_frame marker.
+.PHONY: clib4
+clib4: $(BUILD)/clib4/_done
+$(BUILD)/clib4/_done: $(DOWNLOAD)/$(os4-clib4_ARCHIVE) $(BUILD)/gcc/_done
+	mkdir -p $(@D) $(OS4_SDK)/clib4/{lib,include}
+	tar xzf $< --strip-components=1 -C $(@D)
+	$(L0)"make clib4"$(L1) $(MAKE) -C $(@D) -f GNUmakefile.os4 VERBOSE= $(OS4_CLIB_FLAGS) \
+	  CC="$(TARGET)-gcc -fno-asynchronous-unwind-tables" STRIP="$(TARGET)-strip" SDK_INCLUDE=$(OS4_SDK)/include INSTALL_PREFIX=$(OS4_SDK)/clib4 $(L2)
+	$(L0)"install clib4"$(L1) $(MAKE) -C $(@D) -f GNUmakefile.os4 VERBOSE= install INSTALL_PREFIX=$(OS4_SDK)/clib4 $(L2)
+	cp $(@D)/LICENSE* $(OS4_SDK)/clib4/
+	echo "done" >$@
+else
 $(BUILD)/clib2/_done: $(PROJECTS)/clib2/LICENSE $(shell find 2>/dev/null $(PROJECTS)/clib2 -not \( -path $(PROJECTS)/clib2/.git -prune \) -type f) $(BUILD)/libnix/_done $(BUILD)/gcc/_done
 	$(if $(filter %/gcc/_done,$?),rm -rf $(BUILD)/clib2)
 	@mkdir -p $(BUILD)/clib2/
@@ -1889,6 +1929,7 @@ $(BUILD)/clib2/_done: $(PROJECTS)/clib2/LICENSE $(shell find 2>/dev/null $(PROJE
 
 $(PROJECTS)/clib2/LICENSE:
 	scripts/repos clone clib2 4
+endif
 
 # =================================================
 # libdebug
