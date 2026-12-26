@@ -1,0 +1,7 @@
+--- include/clib/guigfx_protos.h
++++ include/clib/guigfx_protos.h
+@@ -2,2 +2,4 @@
+ #define CLIB_GUIGFX_H
++#include <graphics/rastport.h>
++#include <graphics/view.h>
+ /*

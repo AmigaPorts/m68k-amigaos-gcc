@@ -14,3 +14,14 @@ include/pragmas/guigfx_pragmas.h
 fd2sfd : guigfx_lib.fd clib/guigfx_protos.h
 sfdc : guigfx_lib.sfd
 stubs : guigfx_lib.sfd
+
+Targets: ppc-amigaos
+patch : guigfx_protos.h.diff
+patch : guigfx_os4.diff
+include_os4/guigfx/guigfx.h
+include_os4/guigfx/guigfx_internal.h
+include/clib/guigfx_protos.h
+include/fd/guigfx_lib.fd
+fd2sfd : guigfx_lib.fd clib/guigfx_protos.h
+clib : guigfx_lib.sfd guigfx
+sfdc : guigfx_lib.sfd guigfx

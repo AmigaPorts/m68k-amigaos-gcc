@@ -13,3 +13,12 @@ codesets/Developer/include/libraries/codesets.h
 codesets/Developer/include/pragmas/codesets_pragmas.h
 codesets/Developer/include/proto/codesets.h
 codesets/Developer/sfd/codesets_lib.sfd
+
+Targets: ppc-amigaos ppc-morphos
+codesets/Developer/include/libraries/codesets.h
+codesets/Developer/sfd/codesets_lib.sfd
+clib : codesets_lib.sfd codesets
+sfdc : codesets_lib.sfd codesets
+
+Targets: ppc-amigaos
+copy : codesets/Developer/xml/codesets.xml ppc-amigaos/SDK/include/interfaces/codesets.xml

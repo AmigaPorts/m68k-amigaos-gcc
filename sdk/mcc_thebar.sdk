@@ -4,4 +4,6 @@ Url: http://aminet.net/dev/mui/MCC_TheBar-26.22.lha
 Sha256: a7b6f2fe3e28da4d4db462a49248161d05b3f87323e0c8843d81074f9ccdf19a
 
 MCC_TheBar/Developer/Autodocs/MCC/MCC_TheBar.doc
+
+Targets: m68k-amigaos ppc-morphos ppc-warpos
 MCC_TheBar/Developer/C/include/mui/TheBar_mcc.h

@@ -6,8 +6,8 @@ These targets archive the toolchain installed in `PREFIX` for
 redistribution:
 
 ```
-make package      # builds a .tar.xz archive
-make package-lha  # builds a .lha archive
+make package TARGET=m68k-amigaos      # builds a .tar.xz archive
+make package-lha TARGET=m68k-amigaos  # builds a .lha archive
 ```
 Native builds use the build machine's OS and architecture in the filename.
 Cross builds use `HOST`, so their filenames identify the system on which the

@@ -1,0 +1,5 @@
+--- renderlib/include/clib/render_protos.h
++++ renderlib/include/clib/render_protos.h
+@@ -25 +25 @@
+-void	TurboFillMem( APTR,ULONG,UBYTE );
++void	TurboFillMem( APTR,ULONG,ULONG );

@@ -9,7 +9,7 @@ ARG RELEASE_TAG=""
 
 RUN export DEBIAN_FRONTEND=noninteractive && \
     export HOST_ARCH=$(gcc -dumpmachine 2>/dev/null || dpkg-architecture -qDEB_HOST_GNU_TYPE) && \
-    export PREFIX=/opt/${PATHPREFIX} && \
+    export TARGET=m68k-amigaos PREFIX=/opt/${PATHPREFIX} && \
     command -v lha && \
     echo "HOST_ARCH:       ${HOST_ARCH}" && \
     echo "PREFIX:          ${PREFIX}" && \

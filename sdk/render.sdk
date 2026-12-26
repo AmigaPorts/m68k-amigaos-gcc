@@ -15,3 +15,13 @@ renderlib/include/pragmas/render_pragmas.h
 fd2sfd : render_lib.fd clib/render_protos.h
 sfdc : render_lib.sfd
 stubs : render_lib.sfd
+
+Targets: ppc-amigaos
+patch : render_protos.h.diff
+renderlib/include_os4/render/render.h
+renderlib/include_os4/render/renderhooks.h
+renderlib/include/clib/render_protos.h
+renderlib/include/FD/render_lib.fd
+fd2sfd : render_lib.fd clib/render_protos.h
+clib : render_lib.sfd render
+sfdc : render_lib.sfd render

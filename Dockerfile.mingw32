@@ -24,6 +24,7 @@ ARG BINUTILS_BRANCH="amiga-2.47"
 ARG GCC_BRANCH="amiga16.2"
 
 ENV PATH="/opt/build-binutils:${PATH}" \
+    TARGET="m68k-amigaos" \
     PREFIX="/opt/${PATHPREFIX}" \
     HOST="x86_64-w64-mingw32ucrt" \
     BUILD_TRIPLET="x86_64-linux-gnu" \
