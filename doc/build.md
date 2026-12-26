@@ -137,9 +137,14 @@ use `-use-dynld -athread=native`. These libraries lack the SPE startup
 files needed to link A1222 programs with `-mcpu=8548`. For Objective-C
 with clib2 or exceptions, use `-athread=native` when linking with gcc.
 
-MorphOS defaults to ixemul and installs the Objective-C framework headers
-alongside the system headers. WarpOS uses the SDK's startup objects,
-libgccwos and C++ libraries.
+MorphOS defaults to ixemul. Use `-noixemul` for libnix. Both have
+base-relative libraries for `-mbaserel32`. The Objective-C framework
+headers are installed alongside the system headers.
+
+WarpOS uses the SDK's startup objects, libgccwos and C++ libraries.
+With WarpOS threads enabled, the build updates the thread routines in
+libgccwos and the corresponding C++ header. Rebuild code that embeds
+mutexes or condition variables to pick up the corrected alignment.
 
 The build downloads and checks the archives listed in `default-archives`.
 As for m68k, `make package` archives the entire installation prefix,
@@ -171,6 +176,10 @@ uses the AHI files in the MorphOS SDK.
 
 The WarpOS kit has no MUI call bindings. Its MUI headers provide types and
 class definitions. The MorphOS SDK provides native OpenSSL libraries.
+
+The Codesets bindings for AmigaOS 4 and MorphOS are generated from SFD.
+On AmigaOS 4 the same applies to AmiSSL and AmiSSLMaster. Render and
+GuiGFX use `fd2sfd` on their FD files and C declarations first.
 
 ## The toolchain that runs on AmigaOS
 

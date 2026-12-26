@@ -26,8 +26,16 @@ build=${BUILD:-build}/sdk
 
 export PATH=$PATH:$prefix/bin
 sdk_descriptor="sdk/$sdk.sdk"
+lib=$prefix/$TARGET/lib
 case $TARGET in
-	ppc-amigaos) include=$prefix/$TARGET/SDK/local/common/include ;;
+	ppc-amigaos)
+		lib=$prefix/$TARGET/SDK/local/common/lib
+		include=$prefix/$TARGET/SDK/local/common/include
+		# The OS4 system headers precede local headers in GCC's search path.
+		if [ "$sdk" = amissl ]; then
+			include=$prefix/$TARGET/SDK/include/include_h
+		fi
+		;;
 	ppc-morphos) include=$prefix/$TARGET/os-include ;;
 	m68k-amigaos|ppc-warpos) include=$prefix/$TARGET/include ;;
 	*) echo "sdk-install: missing or invalid TARGET" >&2; exit 1 ;;
@@ -153,35 +161,44 @@ install_sdk()
 				proto=${a[2]}
 				file=$(basename "$fd")
 				name=${file%???}
-				mkdir -p "$prefix/m68k-amigaos/lib/sfd/"
-				run_fd2sfd -o "$prefix/m68k-amigaos/lib/sfd/$name.sfd" "$prefix/m68k-amigaos/lib/fd/$fd" "$prefix/m68k-amigaos/include/$proto" || exit 1
+				mkdir -p "$lib/sfd/"
+				run_fd2sfd -o "$lib/sfd/$name.sfd" "$lib/fd/$fd" "$include/$proto" || exit 1
 			;;
 			clib)
 				sfd=${a[1]}
 				file=$(basename "$sfd")
-				name=${file%????}
-				mkdir -p "$prefix/m68k-amigaos/include/clib/"
-				run_sfdc --mode=clib --target=m68k-amigaos --output="$prefix/m68k-amigaos/include/clib/${name}_protos.h" "$prefix/m68k-amigaos/lib/sfd/$sfd" || exit 1
+				name=${a[2]:-${file%????}}
+				mkdir -p "$include/clib/"
+				run_sfdc --mode=clib --target="$TARGET" --output="$include/clib/${name}_protos.h" "$lib/sfd/$sfd" || exit 1
 			;;
 			sfdc)
 				# sfdc : <sfd> [<name of the headers, if not the SFD file's>]
 				sfd=${a[1]}
 				file=$(basename "$sfd")
 				name=${a[2]:-${file%????}}
-				mkdir -p "$prefix/m68k-amigaos/include/proto/"
-				rm -f "$prefix/m68k-amigaos/include/proto/$name.h"
-				run_sfdc --mode=proto --target=m68k-gcc-amigaos --headername="$name" --output="$prefix/m68k-amigaos/include/proto/$name.h" "$prefix/m68k-amigaos/lib/sfd/$sfd" || exit 1
-				mkdir -p "$prefix/m68k-amigaos/include/inline/"
-				run_sfdc --mode=macros --target=m68k-gcc-amigaos --headername="$name" --output="$prefix/m68k-amigaos/include/inline/$name.h" "$prefix/m68k-amigaos/lib/sfd/$sfd" || exit 1
-				run_sfdc --mode=macros --target=m68kvbcc-amigaos --output="$prefix/m68k-amigaos/include/inline/${name}_protos.h" "$prefix/m68k-amigaos/lib/sfd/$sfd" || exit 1
-				mkdir -p "$prefix/m68k-amigaos/include/lvo/"
-				run_sfdc --mode=lvo --target=m68k-amigaos --output="$prefix/m68k-amigaos/include/lvo/$name.i" "$prefix/m68k-amigaos/lib/sfd/$sfd" || exit 1
+				case $TARGET in
+					m68k-amigaos) compiler=m68k-gcc-amigaos; inline=inline ;;
+					ppc-amigaos) compiler=$TARGET; inline=inline4 ;;
+					ppc-morphos) compiler=$TARGET; inline=ppcinline ;;
+				esac
+				mkdir -p "$include/proto" "$include/$inline"
+				rm -f "$include/proto/$name.h"
+				run_sfdc --mode=proto --target="$compiler" --headername="$name" --output="$include/proto/$name.h" "$lib/sfd/$sfd" || exit 1
+				run_sfdc --mode=macros --target="$compiler" --headername="$name" --output="$include/$inline/$name.h" "$lib/sfd/$sfd" || exit 1
+				if [ "$TARGET" = ppc-amigaos ]; then
+					mkdir -p "$include/interfaces"
+					run_sfdc --mode=interface --target="$TARGET" --output="$include/interfaces/$name.h" "$lib/sfd/$sfd" || exit 1
+				elif [ "$TARGET" = m68k-amigaos ]; then
+					run_sfdc --mode=macros --target=m68kvbcc-amigaos --output="$include/inline/${name}_protos.h" "$lib/sfd/$sfd" || exit 1
+					mkdir -p "$include/lvo/"
+					run_sfdc --mode=lvo --target=m68k-amigaos --output="$include/lvo/$name.i" "$lib/sfd/$sfd" || exit 1
+				fi
 			;;
 			stubs)
 				sfd=${a[1]}
 				file=$(basename "$sfd")
 				name=${file%????}
-				run_sfdc --mode=autoopen --target=m68k-amigaos --output="$build/$sdk/$name.c" "$prefix/m68k-amigaos/lib/sfd/$name.sfd" || exit 1
+				run_sfdc --mode=autoopen --target=m68k-amigaos --output="$build/$sdk/$name.c" "$lib/sfd/$name.sfd" || exit 1
 				echo "$prefix/bin/m68k-amigaos-gcc" -Os -mcrt=nix20 -fomit-frame-pointer "$build/$sdk/$name.c" -c
 				run_target_cc -Os -mcrt=nix20 -fomit-frame-pointer "$build/$sdk/$name.c" -c -o "$build/$sdk/$name.o" || exit 1
 				echo "$prefix/bin/m68k-amigaos-ar" r "$prefix/m68k-amigaos/lib/libstubs.a" "$build/$sdk/$name.o"
@@ -195,7 +212,7 @@ install_sdk()
 				sfd=${a[1]}
 				file=$(basename "$sfd")
 				name=${file%????}
-				run_sfdc --mode=stubs --target=m68k-amigaos --output="$build/$sdk/lib$sdk.c" "$prefix/m68k-amigaos/lib/sfd/$name.sfd" || exit 1
+				run_sfdc --mode=stubs --target=m68k-amigaos --output="$build/$sdk/lib$sdk.c" "$lib/sfd/$name.sfd" || exit 1
 				echo "$prefix/bin/m68k-amigaos-gcc" -Os -mcrt=nix20 -fomit-frame-pointer "$build/$sdk/lib$sdk.c" -c
 				run_target_cc -Os -mcrt=nix20 -fomit-frame-pointer "$build/$sdk/lib$sdk.c" -c -o "$build/$sdk/lib$sdk.o" || exit 1
 				echo "$prefix/bin/m68k-amigaos-ar" r "$prefix/m68k-amigaos/lib/lib$sdk.a" "$build/$sdk/lib$sdk.o"
@@ -205,7 +222,7 @@ install_sdk()
 				sfd=${a[1]}
 				file=$(basename "$sfd")
 				name=${file%????}
-				run_sfdc --mode=stubs --target=m68k-amigaos --output="$build/$sdk/lib$sdk.c" "$prefix/m68k-amigaos/lib/sfd/$name.sfd" || exit 1
+				run_sfdc --mode=stubs --target=m68k-amigaos --output="$build/$sdk/lib$sdk.c" "$lib/sfd/$name.sfd" || exit 1
 			;;
 			libc)
 				echo "$prefix/bin/m68k-amigaos-gcc" -Os -mcrt=nix20 -fomit-frame-pointer "$build/$sdk/lib$sdk.c" -c
@@ -286,13 +303,13 @@ install_sdk()
 						echo cp "$build/$sdk/$line" "$prefix/m68k-amigaos/doc/$file"
 						cp "$build/$sdk/$line" "$prefix/m68k-amigaos/doc/$file"
 					elif [[ $file == *.sfd ]]; then
-						mkdir -p "$prefix/m68k-amigaos/lib/sfd"
-						echo cp "$build/$sdk/$line" "$prefix/m68k-amigaos/lib/sfd/$file"
-						cp "$build/$sdk/$line" "$prefix/m68k-amigaos/lib/sfd/$file"
+						mkdir -p "$lib/sfd"
+						echo cp "$build/$sdk/$line" "$lib/sfd/$file"
+						cp "$build/$sdk/$line" "$lib/sfd/$file"
 					elif [[ $file == *.fd ]]; then
-						mkdir -p "$prefix/m68k-amigaos/lib/fd"
-						echo cp "$build/$sdk/$line" "$prefix/m68k-amigaos/lib/fd/$file"
-						cp "$build/$sdk/$line" "$prefix/m68k-amigaos/lib/fd/$file"
+						mkdir -p "$lib/fd"
+						echo cp "$build/$sdk/$line" "$lib/fd/$file"
+						cp "$build/$sdk/$line" "$lib/fd/$file"
 					elif [[ $file == *.a ]]; then
 						echo cp "$build/$sdk/$line" "$prefix/m68k-amigaos/lib/$file"
 						cp "$build/$sdk/$line" "$prefix/m68k-amigaos/lib/$file"

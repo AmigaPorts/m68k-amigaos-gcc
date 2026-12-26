@@ -1070,7 +1070,7 @@ ifneq (,$(PPC_TARGET))
     GCC_TARGET_PREREQ += $(BUILD)/clib2/_done $(BUILD)/clib4/_done
   else ifeq ($(TARGET),ppc-morphos)
     CONFIG_GCC += --with-sysroot=$(PREFIX)/$(TARGET) --with-build-sysroot=$(PREFIX)/$(TARGET) \
-      --disable-sjlj-exceptions --disable-multilib
+      --disable-sjlj-exceptions --enable-multilib
   else ifeq ($(TARGET),ppc-warpos)
     CONFIG_GCC += --disable-multilib --disable-initfini-array
   endif
@@ -1859,6 +1859,7 @@ ifneq (,$(PPC_TARGET))
 # WarpOS links against the SDK's libgccwos and C++ runtime.
 ifeq ($(TARGET),ppc-warpos)
   GCC_TARGET_LIBS := libobjc
+  GCC_TARGET_PREREQ += $(wildcard $(PROJECTS)/gcc/libgcc/config/rs6000/gthr-warpos.[ch])
 else
   GCC_TARGET_LIBS := libgcc libatomic libstdc++-v3 libobjc
 endif
@@ -1868,6 +1869,12 @@ ifeq ($(TARGET),ppc-warpos)
 endif
 	$(L0)"make libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(addprefix all-target-,$(GCC_TARGET_LIBS)) $(L2)
 	$(L0)"install libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(addprefix install-target-,$(GCC_TARGET_LIBS)) $(L2)
+ifeq ($(THREADS),warpos)
+	# The driver links libgccwos from the SDK. Keep its thread implementation
+	# and the installed C++ header in sync with the compiler.
+	$(TARGET_AR_FOR_BUILD) rcs $(PREFIX)/$(TARGET)/lib/libgccwos.a $(BUILD)/gcc/$(TARGET)/libgcc/gthr-warpos.o
+	install -m 644 $(PROJECTS)/gcc/libgcc/config/rs6000/gthr-warpos.h $(PREFIX)/$(TARGET)/newlib/include/c++/bits/gthr-default.h
+endif
 	echo "done" >$@
 else
 # libstdc++ is built without dependency tracking (no-dependencies in its
@@ -2165,7 +2172,7 @@ endif
 
 ifneq (,$(PPC_TARGET))
   SDK_FILES := $(shell grep -l '^Targets: .*$(TARGET)' sdk/*.sdk)
-  SDK_PREREQ := ndk
+  SDK_PREREQ := ndk sfdc
   $(addprefix sdk-,$(BUNDLED_SDKS)): ndk
 else
   SDK_FILES := $(wildcard sdk/*.sdk)

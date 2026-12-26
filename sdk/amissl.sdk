@@ -181,13 +181,19 @@ AmiSSL/Developer/sfd/amisslext_lib.sfd
 AmiSSL/Developer/sfd/amisslmaster_lib.sfd
 
 Targets: ppc-amigaos
+patch : amissl_lib.sfd.diff
+patch : amisslmaster_lib.sfd.diff
 copy : AmiSSL/Developer/include/amissl ppc-amigaos/SDK/include/include_h/amissl
-copy : AmiSSL/Developer/include/clib ppc-amigaos/SDK/include/include_h/clib
-copy : AmiSSL/Developer/include/inline4 ppc-amigaos/SDK/include/include_h/inline4
-copy : AmiSSL/Developer/include/interfaces ppc-amigaos/SDK/include/include_h/interfaces
-copy : AmiSSL/Developer/include/libraries ppc-amigaos/SDK/include/include_h/libraries
 copy : AmiSSL/Developer/include/openssl ppc-amigaos/SDK/include/include_h/openssl
-copy : AmiSSL/Developer/include/proto ppc-amigaos/SDK/include/include_h/proto
+AmiSSL/Developer/include/libraries/amissl.h
+AmiSSL/Developer/include/libraries/amisslmaster.h
+AmiSSL/Developer/sfd/amissl_lib.sfd
+AmiSSL/Developer/sfd/amisslmaster_lib.sfd
+clib : amissl_lib.sfd amissl
+clib : amisslmaster_lib.sfd amisslmaster
+sfdc : amissl_lib.sfd amissl
+sfdc : amisslmaster_lib.sfd amisslmaster
+sed : ppc-amigaos/SDK/include/include_h/proto/amissl.h "/^#endif.*PROTO_AMISSL_H/i#include <amissl/inline.h>"
 copy : AmiSSL/Developer/xml ppc-amigaos/SDK/include/interfaces
 copy : AmiSSL/Developer/lib/AmigaOS4/clib2 ppc-amigaos/SDK/local/clib2/lib
 copy : AmiSSL/Developer/lib/AmigaOS4/newlib ppc-amigaos/SDK/local/newlib/lib

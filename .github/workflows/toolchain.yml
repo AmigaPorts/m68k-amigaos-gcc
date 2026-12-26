@@ -221,6 +221,7 @@ jobs:
       SIMULATOR: ${{ inputs.simulator || 'volamos' }}
       MAKE_ARGS: >-
         ${{ inputs.make_args
+            || (matrix.target == 'ppc-warpos' && 'all-dist package check-binutils-ld')
             || (matrix.target != 'm68k-amigaos' && 'all-dist package')
             || format('all-dist package check-gdb-libpython {0}{1}{2}',
                       inputs.run_testsuite && 'check' || 'check-fast check-gcc-fast',
@@ -329,11 +330,11 @@ jobs:
         run: scripts/manifest --markdown >> $GITHUB_STEP_SUMMARY
 
       - name: Install testsuite dependencies (Linux)
-        if: runner.os == 'Linux' && matrix.target == 'm68k-amigaos'
+        if: runner.os == 'Linux' && (matrix.target == 'm68k-amigaos' || matrix.target == 'ppc-warpos')
         run: sudo apt-get install -y --no-install-recommends dejagnu shellcheck
 
       - name: Install testsuite dependencies (macOS)
-        if: runner.os == 'macOS' && matrix.target == 'm68k-amigaos'
+        if: runner.os == 'macOS' && (matrix.target == 'm68k-amigaos' || matrix.target == 'ppc-warpos')
         run: brew install dejagnu shellcheck
 
       - name: Install amitools (vamos)
@@ -391,6 +392,19 @@ jobs:
           #include <SDI_compiler.h>
           #include <libraries/mui.h>
           #include <mui/NList_mcc.h>
+          #if defined(__amigaos4__) || defined(__MORPHOS__)
+          #include <proto/codesets.h>
+          #endif
+          #ifdef __amigaos4__
+          #include <stddef.h>
+          #include <proto/amissl.h>
+          #include <proto/amisslmaster.h>
+          #include <proto/guigfx.h>
+          #include <proto/render.h>
+          _Static_assert(offsetof(struct CodesetsIFace, CodesetsConvertUTF32toUTF16)
+                         == sizeof(struct InterfaceData) + 5 * sizeof(void *),
+                         "Missing reserved Codesets interface slot");
+          #endif
           EOF
           fi
           "$TARGET-gcc" -O2 -x c -o "$RUNNER_TEMP/hello-c" - <<'EOF'
@@ -400,8 +414,18 @@ jobs:
           "$TARGET-g++" -std=c++17 -O2 -x c++ -o "$RUNNER_TEMP/hello-cxx" - <<'EOF'
           #include <iostream>
           #include <string>
+          #if defined(__WARPOS__) && defined(__GTHREADS)
+          #include <mutex>
+          static_assert(alignof(__gthread_mutex_t) >= alignof(void *));
+          #endif
           int main() { std::cout << std::string("Hello") << std::endl; }
           EOF
+          if [ "$TARGET" = ppc-morphos ]; then
+            "$TARGET-g++" -noixemul -mbaserel32 -O2 -x c++ -o "$RUNNER_TEMP/hello-libnix" - <<'EOF'
+          #include <string>
+          int main() { try { throw std::string("Hello"); } catch (const std::string &s) { return s.empty(); } }
+          EOF
+          fi
           "$TARGET-gcc" -O2 -x objective-c -o "$RUNNER_TEMP/hello-objc" - -lobjc <<'EOF'
           #include <objc/Object.h>
           #include <objc/runtime.h>
@@ -412,7 +436,7 @@ jobs:
           file "$RUNNER_TEMP/hello-c" "$RUNNER_TEMP/hello-cxx" "$RUNNER_TEMP/hello-objc"
 
       - name: Testsuite summaries
-        if: always() && matrix.target == 'm68k-amigaos'
+        if: always() && (matrix.target == 'm68k-amigaos' || matrix.target == 'ppc-warpos')
         run: |
           { echo '```'; cat *.summary.txt 2>/dev/null || true; echo '```'; } >> $GITHUB_STEP_SUMMARY
 
@@ -449,12 +473,14 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload testsuite results
-        if: always() && matrix.target == 'm68k-amigaos'
+        if: always() && (matrix.target == 'm68k-amigaos' || matrix.target == 'ppc-warpos')
         uses: actions/upload-artifact@v7
         with:
-          name: testsuite-results-${{ runner.os }}-${{ runner.arch }}
+          name: testsuite-results-${{ runner.os }}-${{ runner.arch }}-${{ matrix.target }}
           path: |
             *.summary.txt
+            build-*/binutils/ld/ld.sum
+            build-*/binutils/ld/ld.log
             build-*/gcc/gcc/testsuite/gcc/gcc-execute*.sum
             build-*/gcc/gcc/testsuite/gcc/gcc-execute*.log
             build-*/gcc/gcc/testsuite/gcc/gcc-amigaos.sum
