@@ -100,6 +100,36 @@ time make all -j$(nproc)
 A full bootstrap takes roughly 5 to 15 minutes on current Linux hardware,
 most of it in the multilib phases.
 
+## PowerPC cross compilers
+
+The default remains `m68k-amigaos`. Select a PowerPC target with `TARGET`.
+Run the builds one at a time in the same checkout. They share the sources
+in `projects/` and can install alongside the m68k compiler in one prefix.
+
+```sh
+make -j4 all TARGET=ppc-amigaos PREFIX=$HOME/m68k-amigaos-gcc
+make -j4 all TARGET=ppc-morphos PREFIX=$HOME/m68k-amigaos-gcc
+make -j4 all TARGET=ppc-warpos PREFIX=$HOME/m68k-amigaos-gcc
+```
+
+Each target remembers its own prefix in `build-<system>-<target>/.prefix`.
+Keep passing `TARGET` for later commands, including `clean` and `update`.
+For example, `make TARGET=ppc-morphos ndk` installs just its SDK and
+`make TARGET=ppc-morphos all` builds the toolchain.
+
+| Target | SDK archive | Target files under the prefix |
+|---|---|---|
+| `ppc-amigaos` | Hyperion SDK 54.25 | `ppc-amigaos/SDK/` with the OS4 and ExecSG headers, newlib and clib2 |
+| `ppc-morphos` | MorphOS SDK 20260529 | `ppc-morphos/` with the ABox headers, ixemul and libnix files |
+| `ppc-warpos` | Aminet ppc-warpos-gcc | `ppc-warpos/` with WarpOS headers, newlib, startup objects and Hunk runtime libraries |
+
+For PowerPC, `all` builds binutils and the C and C++ cross compilers.
+The default runtime is newlib for AmigaOS 4, ixemul for MorphOS and
+the bundled WarpOS runtime for WarpOS. The build downloads and checks
+the archives listed in `default-archives`. The SDKs have their own
+redistribution terms. Keep the installation local unless you have
+permission to distribute those files.
+
 ## Beyond `make all`
 
 These parts are built only when named on the command line, after `all`:
