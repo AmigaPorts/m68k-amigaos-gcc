@@ -21,17 +21,40 @@ rebase it first.
 
 ## Docker and Jenkins
 
-The separate Jenkins check builds the four cross images in `JenkinsEnv.json`
-on amd64 and arm64. Each entry passes its `Target` to Docker as `TARGET`.
-Pull requests build the images without publishing them. On master, Jenkins
-publishes each target's multi-arch image as `amigadev/<target>:latest`.
+Jenkins builds the four images in `JenkinsEnv.json` for amd64 and arm64.
+A branch push or pull request skips the image build. To test a branch,
+open that branch in Jenkins, choose **Build with Parameters**, and select
+`all` or one `TARGET`. Branch builds use Docker locally and skip Podman,
+registry login and publication.
 
-All three Dockerfiles require `--build-arg TARGET=...`. For example, to
-build the MorphOS cross compiler, then use it to build the compiler that
-runs on MorphOS, run
+A release tag such as `v16.2-rc29` selects the same module tags as the
+GitHub Actions release. Podman builds and squashes each architecture with
+`--squash-all`. Jenkins publishes a multi-architecture manifest for each
+target, for example `amigadev/crosstools:ppc-morphos-rc29-gcc16.2-binutils2.47`.
+The GCC and binutils versions come from that release's `default-repos`.
+
+Only the newest release tag also updates the four names below. Jenkins
+checks the remote tags in Git version order just before publishing each
+alias, with a final release ordered after its release candidates. The
+multibranch job must discover tags and schedule tag builds.
+
+| Docker Hub image | TARGET | BUILD_OS |
+|---|---|---|
+| `amigadev/crosstools:m68k-amigaos` | `m68k-amigaos` | `AmigaOS` |
+| `amigadev/crosstools:ppc-amigaos` | `ppc-amigaos` | `AmigaOS` |
+| `amigadev/crosstools:ppc-morphos` | `ppc-morphos` | `MorphOS` |
+| `amigadev/crosstools:ppc-warpos` | `ppc-warpos` | `WarpOS` |
+
+All three Dockerfiles require `--build-arg TARGET=...`. For the complete
+cross image, initialize the CMake submodule and pass the matching
+`BUILD_OS` from the table. The `build-env` stage compiles the toolchain.
+The second stage copies it from that stage and installs the CMake files
+and additional libraries. For example, to build the MorphOS image and
+then use it to build the compiler that runs on MorphOS, run
 
 ```sh
-docker build --build-arg TARGET=ppc-morphos -t amigadev/ppc-morphos:latest .
+git submodule update --init --recursive dependencies/toolchains
+docker build --build-arg TARGET=ppc-morphos --build-arg BUILD_OS=MorphOS -t amigadev/crosstools:ppc-morphos .
 docker build -f Dockerfile.amiga --build-arg TARGET=ppc-morphos .
 ```
 

@@ -28,194 +28,171 @@ def notifyFailure(labels, target) {
 }
 
 @NonCPS
-def shouldPublish(branchName, isPullRequest) {
-	return !isPullRequest && ['master', 'gcc10', 'dev'].contains(branchName)
+def releaseSuffix(tag, repos) {
+	// Use the branches recorded at the release, even if a Jenkins branch build
+	// uses an override. The actual checkout is pinned by RELEASE_TAG.
+	def versions = [:]
+	for (line in repos.readLines()) {
+		def fields = line.tokenize()
+		if (fields.size() >= 3 && fields[0] in ['gcc', 'binutils']) {
+			versions[fields[0]] = fields[2].replaceFirst(/^amiga-?/, '')
+		}
+	}
+	for (module in ['gcc', 'binutils']) {
+		if (!(versions[module] ==~ /[0-9]+(\.[0-9]+)+/)) {
+			throw new IllegalArgumentException("Invalid ${module} version in default-repos")
+		}
+	}
+	// v16.2-rc29 -> rc29. Keep the version for a final tag such as v16.2.
+	def name = tag.substring(1).replaceFirst(/^[0-9.]+-/, '')
+	return "-${name}-gcc${versions.gcc}-binutils${versions.binutils}"
 }
 
-@NonCPS
-def killall_jobs() {
-	def jobname = env.JOB_NAME
-	def buildnum = env.BUILD_NUMBER.toInteger()
-	def killnums = ""
-	def job = Jenkins.instance.getItemByFullName(jobname)
-	def fixed_job_name = env.JOB_NAME.replace('%2F','/')
-
-	for (build in job.builds) {
-		if (!build.isBuilding()) { continue; }
-		if (buildnum == build.getNumber().toInteger()) { continue; println "equals" }
-		if (buildnum < build.getNumber().toInteger()) { continue; println "newer" }
-
-		echo "Kill task = ${build}"
-
-		killnums += "#" + build.getNumber().toInteger() + ", "
-
-		build.doStop();
+def latestRelease() {
+	// A shallow checkout can lack newer tags. Order rc10 after rc9, and the
+	// final release after its candidates. Query again just before promotion.
+	def tags = sh(returnStdout: true, script: '''
+		git -c versionsort.suffix=-rc ls-remote --tags --refs --sort=-v:refname \
+			https://github.com/AmigaPorts/m68k-amigaos-gcc.git 'refs/tags/v[0-9]*'
+	''').trim()
+	if (!tags) {
+		error('No release tags found')
 	}
-
-	if (killnums != "") {
-		//slackSend color: "danger", channel: "#jenkins", message: "Killing task(s) ${fixed_job_name} ${killnums} in favor of #${buildnum}, ignore following failed builds for ${killnums}"
-	}
-	echo "Done killing"
+	return tags.readLines()[0].tokenize()[1].replaceFirst('^refs/tags/', '')
 }
 
-def buildStep(buildConf, DOCKER_ROOT, DOCKERIMAGE, DOCKERTAG, DOCKERFILE, BUILD_NEXT, BUILD_PARAM) {
-	def labels = jobLabels(env.JOB_NAME)
-	def buildenv = '';
-	def tag = '';
-	def isPullRequest = env.CHANGE_ID?.trim();
-	def branchName = isPullRequest ? env.CHANGE_TARGET : env.BRANCH_NAME;
-	def publish = shouldPublish(branchName, isPullRequest);
+def buildStep(conf, platform, tag, release) {
+	def image = "${conf.DockerRoot}/${conf.DockerImage}:${tag}_${platform}"
+	def buildArgs = "--build-arg TARGET=${conf.Target} --build-arg BUILD_OS=${conf.BuildParam} " +
+		"--build-arg BUILD_PFX=${conf.Target} --build-arg PATHPREFIX=${conf.PathPrefix} --build-arg PREFIX=${conf.PathPrefix} " +
+		"--network=host --pull -f ${conf.Dockerfile}"
 
-	try {
-		checkout scm;
+	checkout scm
+	if (release) {
+		sh 'test "$(git rev-parse HEAD)" = "$(git rev-parse --verify "refs/tags/$TAG_NAME^{commit}")"'
+	}
+	sh 'git submodule update --init --recursive dependencies/toolchains'
 
-		if (branchName == 'master') {
-			buildenv = 'production';
-			tag = "${DOCKERTAG}";
-		} else if (branchName == 'gcc10') {
-			buildenv = 'production';
-			tag = "${DOCKERTAG}";
-			if (!isPullRequest) {
-				env.BRANCH_NAME = "master";
-			}
-		} else if (branchName == 'dev') {
-			buildenv = 'development';
-			tag = "${DOCKERTAG}-dev";
-		} else {
-			buildenv = 'production';
-			tag = "${DOCKERTAG}";
+	if (!release) {
+		stage("Build ${image} locally") {
+			docker.build(image, "${buildArgs} --build-arg GCC_BRANCH=${conf.GCCBranch} --build-arg BINUTILS_BRANCH=${conf.BinutilsBranch} .")
 		}
+		return
+	}
 
-		if (!buildConf.Target?.trim()) {
-			error("Missing Target for ${DOCKERIMAGE} in JenkinsEnv.json")
-		}
-		def buildArgs = "--build-arg BUILDENV=${buildenv} --build-arg TARGET=${buildConf.Target} --build-arg PATHPREFIX=${buildConf.PathPrefix} --build-arg GCC_BRANCH=${buildConf.GCCBranch} --build-arg BINUTILS_BRANCH=${buildConf.BinutilsBranch} --network=host --pull -f ${DOCKERFILE} .";
-		docker.withRegistry("https://index.docker.io/v1/", "dockerhub") {
-			def customImage
-			stage("Building ${DOCKERIMAGE}:${tag}...") {
-				customImage = docker.build("${DOCKER_ROOT}/${DOCKERIMAGE}:${tag}", buildArgs);
-			}
+	docker.withRegistry('https://index.docker.io/v1/', 'dockerhub') {
+		stage("Build and squash ${image}") {
+			sh """#!/bin/bash
+				set -euo pipefail
+				mkdir -p tmp
+				PODMAN_ROOT=\$(mktemp -d "\$PWD/tmp/podman-XXXXXX")
+				PODMAN_RUNROOT=\$(mktemp -d /tmp/podman-run-XXXXXX)
 
-			if (!publish) {
-				stage("Skipping publication of ${DOCKERIMAGE}:${tag}") {
-					echo "Unpublished branch or PR build completed; no image will be pushed.";
+				run_podman() {
+					podman --root "\$PODMAN_ROOT" --runroot "\$PODMAN_RUNROOT" "\$@"
 				}
-			} else {
-				stage("Pushing to docker hub registry...") {
-					customImage.push();
-				}
-			}
-		}
 
-	} catch(err) {
-		notifyFailure(labels, "${DOCKER_ROOT}/${DOCKERIMAGE}:${tag}")
-		throw err
+				cleanup_podman() {
+					set +e
+					run_podman system reset --force
+					# Rootless overlay can leave files owned by subordinate UIDs.
+					if [ -e "\$PODMAN_ROOT" ]; then
+						podman unshare rm -rf "\$PODMAN_ROOT"
+					fi
+					rm -rf "\$PODMAN_RUNROOT"
+				}
+				trap cleanup_podman EXIT
+
+				run_podman build ${buildArgs} --build-arg RELEASE_TAG=${release} --squash-all -t ${image} .
+				run_podman push ${image} docker-daemon:${image}
+				run_podman image rm -f ${image}
+			"""
+		}
+		stage("Push ${image}") {
+			docker.image(image).push()
+		}
 	}
 }
 
-def buildManifest(DOCKER_ROOT, DOCKERIMAGE, DOCKERTAG, DOCKERFILE, PLATFORMS, BUILD_NEXT, BUILD_PARAM) {
-	def labels = jobLabels(env.JOB_NAME)
-	def buildenv = ''
-	def tag = ''
-	def isPullRequest = env.CHANGE_ID?.trim()
-	def branchName = isPullRequest ? env.CHANGE_TARGET : env.BRANCH_NAME
-	def publish = shouldPublish(branchName, isPullRequest)
-	try {
-		if (!publish) {
-			stage("Skipping ${DOCKERIMAGE}:${DOCKERTAG} manifest publication") {
-				echo "Unpublished branch or PR platform builds completed; no manifest will be created and no downstream builds will be triggered.";
-			}
-			return;
+def buildManifest(conf, tag, release) {
+	def image = "${conf.DockerRoot}/${conf.DockerImage}"
+	docker.withRegistry('https://index.docker.io/v1/', 'dockerhub') {
+		def sources = []
+		conf.Platforms.each { platform ->
+			def source = "${image}:${tag}_${platform}"
+			sh "docker pull ${source}"
+			sources << source
 		}
-
-		checkout scm;
-
-		if (branchName == 'master' || branchName == 'gcc10') {
-			buildenv = 'production';
-			tag = "${DOCKERTAG}";
-		} else if (branchName == 'dev') {
-			buildenv = 'development';
-			tag = "${DOCKERTAG}-dev";
+		pushManifest("${image}:${tag}", sources)
+		if (release == latestRelease()) {
+			pushManifest("${image}:${conf.DockerTag}", sources)
 		}
-
-		docker.withRegistry("https://index.docker.io/v1/", "dockerhub") {
-			stage("Building ${DOCKERIMAGE}:${tag} manifest...") {
-				sh('docker version');
-				def platformsString = "";
-				PLATFORMS.each { p ->
-					sh("docker pull ${DOCKER_ROOT}/${DOCKERIMAGE}:${tag}_${p}");
-					platformsString = "${platformsString} ${DOCKER_ROOT}/${DOCKERIMAGE}:${tag}_${p}"
-				}
-				
-				sh("docker manifest create ${DOCKER_ROOT}/${DOCKERIMAGE}:${tag} ${platformsString}");
-				sh("docker manifest push ${DOCKER_ROOT}/${DOCKERIMAGE}:${tag}");
-			}
-		}
-		def branches = [:]
-
-		BUILD_NEXT.each { v ->
-			branches["Build ${v}"] = { 
-				build(job: "${v}/${env.BRANCH_NAME}", wait: true, parameters: [string(name: 'BUILD_IMAGE', value: String.valueOf(BUILD_PARAM))]);
-			}
-		}
-
-		if (branches) {
-			parallel branches;
-		}
-	} catch(err) {
-		notifyFailure(labels, "${DOCKER_ROOT}/${DOCKERIMAGE}:${tag}")
-		throw err
 	}
+}
+
+def pushManifest(name, sources) {
+	sh "docker manifest create ${name} ${sources.join(' ')}"
+	sh "docker manifest push --purge ${name}"
+}
+
+properties([
+	parameters([choice(name: 'TARGET', choices: ['all', 'm68k-amigaos', 'ppc-amigaos', 'ppc-morphos', 'ppc-warpos'],
+		description: 'Build all cross images or one compiler target')]),
+	disableConcurrentBuilds()
+])
+
+def release = env.TAG_NAME?.trim()
+if (env.CHANGE_ID || (release && !(release ==~ /v[0-9][0-9A-Za-z._-]*/))) {
+	echo 'Skipping pull request or non-release tag'
+	return
+}
+if (!release && !currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')) {
+	echo 'Use Build with Parameters to build a branch locally'
+	return
 }
 
 node('master') {
-	def isPullRequest = env.CHANGE_ID?.trim();
-	def branchName = isPullRequest ? env.CHANGE_TARGET : env.BRANCH_NAME;
-
-	if (branchName != 'master' && branchName != 'staging') {
-		return;
-	}
-	
-	killall_jobs();
 	def labels = jobLabels(env.JOB_NAME)
-	
-	checkout scm;
-	
-	env.COMMIT_MSG = sh (
-		script: 'git log -1 --pretty=%B ${GIT_COMMIT}',
-		returnStdout: true
-	).trim();
+	def selected = params.TARGET ?: 'all'
+	def revision = checkout scm
+	def project = readJSON file: 'JenkinsEnv.json'
+	def suffix = release ? releaseSuffix(release, readFile('default-repos')) : "-local-${revision.GIT_COMMIT.take(12)}"
 
-	discordSend description: "${env.COMMIT_MSG}", customUsername: "AmigaDev", customAvatarUrl: "https://avatars.githubusercontent.com/u/34406884?s=400&u=770fb7263ff469e25bb120eb2c0e44a16beda385&v=4", footer: "AmigaDev CI/CD", link: env.BUILD_URL, result: currentBuild.currentResult, title: "[${labels.group}] Build Started: ${labels.name} #${env.BUILD_NUMBER}", webhookURL: env.AMIGADEV_WEBHOOK;
+	env.COMMIT_MSG = sh(script: 'git log -1 --pretty=%B', returnStdout: true).trim()
+	discordSend description: "${env.COMMIT_MSG}", customUsername: "AmigaDev", customAvatarUrl: "https://avatars.githubusercontent.com/u/34406884?s=400&u=770fb7263ff469e25bb120eb2c0e44a16beda385&v=4", footer: "AmigaDev CI/CD", link: env.BUILD_URL, result: currentBuild.currentResult, title: "[${labels.group}] Build Started: ${labels.name} #${env.BUILD_NUMBER}", webhookURL: env.AMIGADEV_WEBHOOK
 
 	def branches = [:]
-	def project = readJSON file: "JenkinsEnv.json";
-
-	project.builds.each { v ->
-		branches["Build ${v.DockerRoot}/${v.DockerImage}:${v.DockerTag}"] = {
-			def platforms = [:];
-
-			v.Platforms.each { p -> 
-				platforms["Build ${v.DockerRoot}/${v.DockerImage}:${v.DockerTag}_${p}"] = {
-					stage("Build ${p} version") {
-						node(p) {
-							buildStep(v, v.DockerRoot, v.DockerImage, "${v.DockerTag}_${p}", v.Dockerfile, [], v.BuildParam);
+	project.builds.each { conf ->
+		if (!conf.Target?.trim() || conf.Target != conf.DockerTag) {
+			error("Invalid target for ${conf.DockerTag} in JenkinsEnv.json")
+		}
+		if (selected == 'all' || selected == conf.Target) {
+			def tag = "${conf.DockerTag}${suffix}"
+			branches["Build ${tag}"] = {
+				try {
+					def platforms = [:]
+					conf.Platforms.each { platform ->
+						platforms["Build ${tag}_${platform}"] = {
+							node(platform) {
+								buildStep(conf, platform, tag, release)
+							}
 						}
 					}
-				}
-			};
-
-			parallel platforms;
-
-			stage('Build multi-arch manifest') {
-				node() {
-					buildManifest(v.DockerRoot, v.DockerImage, v.DockerTag, v.Dockerfile, v.Platforms, v.BuildIfSuccessful, v.BuildParam);
+					parallel platforms
+					if (release) {
+						stage("Publish ${tag} manifests") {
+							buildManifest(conf, tag, release)
+						}
+					}
+				} catch (err) {
+					notifyFailure(labels, tag)
+					throw err
 				}
 			}
 		}
 	}
-	
-	sh "rm -rf ./*"
-
-	parallel branches;
+	if (!branches) {
+		error("Unknown TARGET: ${selected}")
+	}
+	parallel branches
 }

@@ -1,5 +1,5 @@
 ARG TARGET
-ARG BASE_IMAGE="amigadev/${TARGET:-docker-base}:latest"
+ARG BASE_IMAGE="amigadev/crosstools:${TARGET:?Pass --build-arg TARGET=<target>}"
 FROM ${BASE_IMAGE} AS bootstrap
 
 FROM amigadev/docker-base:latest
