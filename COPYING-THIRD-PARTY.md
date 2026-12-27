@@ -4,7 +4,7 @@ See the [PowerPC credits](SOURCES.md#credits) for the MorphOS, WarpOS and
 AmigaOS 4 developers and the origins of the toolchain patches.
 
 * amiga-netinclude: 'Roadshow' -- Amiga TCP/IP stack, Copyright (C) 2001-2016 by Olaf Barthel. Freely Distributable.
-* aros-stuff: libpthread, Copyright (C) 2014 Szilard Biro.
+* aros-stuff: libpthread, Copyright (C) 2014 [Szilard Biro](https://github.com/BSzili).
 * binutils and gdb: Free Software Foundation, GNU GENERAL PUBLIC LICENSE V3.
 * clib2: Copyright (c) 2002-2015 by Olaf Barthel, BSD 3-Clause License.
 * clib4 for AmigaOS 4, copyright (c) 2016 Olaf Barthel and 2021 Clib4Developers, BSD 3-Clause License. See also LICENSE-GPL and LICENSE-OPENLIBM installed with clib4.
@@ -25,7 +25,7 @@ AmigaOS 4 developers and the origins of the toolchain patches.
 * vbcc: copyright in 1995-2022 by Volker Barthelmann, free for non-commercial purposes.
 * vlink: copyright 1995-2022 by Frank Wille, free for non-commercial purposes.
 * volamos: Simon Dick, MIT License or Apache License 2.0, at your choice.
-* WarpOS pthreads and semaphores, copyright (c) 2014–2015 Szilard Biro. See [Dennis van der Boon's WarpOS port](https://github.com/DvdBoon/WarpOS_Ports/tree/8623fe4825f279e7de9453f1879727131c8c30e3/pthreads) and the notices in the installed headers.
+* WarpOS pthreads and semaphores, copyright (c) 2014–2015 [Szilard Biro](https://github.com/BSzili). See the [WarpOS port](https://github.com/DvdBoon/WarpOS_Ports/tree/8623fe4825f279e7de9453f1879727131c8c30e3/pthreads) by [Dennis van der Boon (Hedeon)](https://github.com/DvdBoon) and the notices in the installed headers.
 * zlib: Jean-loup Gailly and Mark Adler, the zlib License.
 
 There are also libraries (SDKs) which can be downloaded and installed. These

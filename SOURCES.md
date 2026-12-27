@@ -11,39 +11,77 @@ you port a new revision and record any changes you deliberately skipped.
 ### MorphOS
 
 The [MorphOS Team](https://www.morphos-team.net/sources) developed the
-SDK and the GCC and binutils ports. Emmanuel Lesueur and Harry Sintonen
-contributed the [MorphOS linker support](https://github.com/NetBSD/pkgsrc/blob/9e670519952ac8b58a60cbe611f540cda727b7c8/cross/ppc-morphos-binutils/files/binutils-2.45.1-morphos.diff#L1968-L1969).
-Harry also wrote the [GCC threading and atomic support](https://github.com/NetBSD/pkgsrc/blob/97f4f3b911849f10b8e80de1f968d3b666ec7bfd/cross/ppc-morphos-gcc/files/gcc-15-morphos.diff#L1656).
-[Jonathan Schleifer](https://www.netbsd.org/people/developers.html#js)
+SDK and the GCC and binutils ports. The linker patch credits
+[Emmanuel Lesueur](https://github.com/NetBSD/pkgsrc/blob/9e670519952ac8b58a60cbe611f540cda727b7c8/cross/ppc-morphos-binutils/files/binutils-2.45.1-morphos.diff#L1968-L1969)
+and [Harry Sintonen](https://github.com/piru). The SDK's
+[MorphOS gthr](https://github.com/NetBSD/pkgsrc/blob/97f4f3b911849f10b8e80de1f968d3b666ec7bfd/cross/ppc-morphos-gcc/files/gcc-15-morphos.diff#L1973)
+and [libatomic](https://github.com/NetBSD/pkgsrc/blob/97f4f3b911849f10b8e80de1f968d3b666ec7bfd/cross/ppc-morphos-gcc/files/gcc-15-morphos.diff#L1656)
+sources also credit Sintonen.
+[Jonathan Schleifer](https://github.com/Midar)
 maintains the [NetBSD pkgsrc packages](#ppc-morphos) and contributed fixes
 for base-relative addressing and Objective-C.
 
 ### WarpOS
 
+[Dennis van der Boon (Hedeon)](https://github.com/DvdBoon) wrote the
+[WarpOS patches](https://github.com/DvdBoon/ppc-warpos-gcc) on top of the
+MorphOS Team's GCC 9 and [Stefan “bebbo” Franke](https://github.com/bebbo)'s
+Amiga binutils. We ported his work to GCC 16.2 and binutils 2.47.
+
+- Van der Boon wrote the [WarpOS GCC target](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/warpos-target.patch)
+  and [adapted MorphOS gthr to WarpOS](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/warpos-gthr.patch).
+  He credits [Sebastian Bauer](https://github.com/sba1) for the earlier
+  thread implementation he worked from.
+- His [binutils patches](https://github.com/DvdBoon/ppc-warpos-gcc/tree/691fea6c3b6956af4ea8ad0f327f3681133a65e8/binutils)
+  let GNU ld produce WarpOS Hunk executables directly. The Amiga Hunk
+  backend also credits [Leonard Norrgård](https://github.com/vinsci) and
+  [Stephan Thesing](https://github.com/AmigaPorts/binutils-gdb/blob/dda6e44f345eccc04d1ef1cd82c552535f6c02c6/bfd/amigaos.c#L1-L6).
+- Van der Boon maintains [Newlib_WarpOS](https://github.com/DvdBoon/Newlib_WarpOS)
+  and [WarpOS_Ports](https://github.com/DvdBoon/WarpOS_Ports). His pthread port
+  builds on the work of [Szilárd Biró](https://github.com/BSzili).
+
+[Claude Schwarz](https://github.com/captain-amygdala) assembled the
+[Linux cross-toolchain](https://github.com/captain-amygdala/ppc-warpos-toolchain)
+and included the relocatable prefix patch.
 [Sam Jordan and Haage & Partner](https://amigamagazine.info/pdf/AM_94.pdf#page=16)
-developed the WarpOS kernel. Dennis van der Boon published
-[ppc-warpos-gcc](https://aminet.net/dev/gcc/ppc-warpos-gcc.readme),
-ported [Newlib to WarpOS](https://github.com/DvdBoon/Newlib_WarpOS) and
-wrote the [PowerPC Hunk linker patches](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/binutils).
-These build on the Amiga Hunk backend by Leonard Norrgard, Stephan Thesing
-and Stefan “bebbo” Franke. The GCC port builds on the MorphOS Team's GCC 9
-patches and [Sebastian Bauer's WarpOS thread support](https://github.com/captain-amygdala/ppc-warpos-toolchain/blob/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/gcc/warpos-gthr.patch#L62).
-Claude Schwarz (captain-amygdala) assembled the [Linux cross-toolchain](#ppc-warpos)
-and added support for relocating the installation. Dennis's WarpOS pthread
-port builds on Szilard Biro's pthread and semaphore implementation.
+developed the WarpOS kernel.
 
 ### AmigaOS 4
 
 [Hyperion Entertainment](https://www.hyperion-entertainment.com/index.php/corporate)
-and the AmigaOS 4 developers provide the platform and SDK. Thomas Frieden
+and the AmigaOS 4 developers provide the platform and SDK.
+[Thomas Frieden](https://github.com/tfrieden)
 contributed the [GCC backend](https://github.com/AmigaPorts/gcc/blob/amiga16.2/gcc/config/rs6000/amigaos.cc)
-and Jens Langner the [target options](https://github.com/AmigaPorts/gcc/blob/amiga16.2/gcc/config/rs6000/amigaos.opt).
-Sebastian Bauer contributed the adtools compiler patches, thread support
-and tests. Georgios Sokianos contributed GCC 15 and binutils 2.40 patches.
-The [AmigaPorts GCC 11 series](#ppc-amigaos) also includes work by
-Ola Söder, Marlon Beijer and [rjd](https://github.com/3246251196).
-We adapted rjd's [`std::strtold` patch](https://github.com/AmigaPorts/ppc-amigaos-gcc/blob/d5dde77aa6a03991cb83792aef778e0f9468f751/gcc/11/patches/0041-Add-strtold-to-the-std-namespace.patch)
-for GCC 16.2.
+and [Jens Langner](https://github.com/AmigaPorts/gcc/blob/amiga16.2/gcc/config/rs6000/amigaos.opt#L4)
+the target options.
+
+[Sebastian Bauer](https://github.com/sba1) started the [adtools Git repository](https://github.com/sba1/adtools)
+and contributed GCC and binutils patches, thread support and tests.
+The [AmigaLabs/adtools history](https://github.com/AmigaLabs/adtools/commits/4551c9fb986f05decb37312641c96a9f0d240f4b/)
+records the following contributions across releases.
+
+| Contributors | Work in adtools |
+|---|---|
+| [Ola Söder](https://github.com/sodero) ([work account](https://github.com/olasoder-work)) | GCC 10 and 11, C++ headers and clib2 support |
+| [Georgios Sokianos](https://github.com/walkero-gr) | GCC 15, binutils 2.40, clib4 support and build fixes |
+| [rjd](https://github.com/3246251196) | clib4, `-pthread`, `std::call_once`, `std::strtold` and tests |
+| [Jonathan Schleifer](https://github.com/Midar) | Objective-C and Objective-C++ builds |
+| [Andrea Palmatè](https://github.com/afxgroup) | DWARF exceptions and native thread handling in libstdc++ |
+| [Marcus Comstedt](https://github.com/zeldin) | DWARF 2 default for GCC 8 |
+| [Fredrik Wikstrom](https://github.com/salass00) | Thread initialization, mutexes and `putenv` |
+| [ksdhans](https://github.com/ksdhans) | Timing fixes for `wait_for` and `wait_until` |
+| [Josef Wegner](https://github.com/josefwegner) | SDK 54.25, cross builds and binutils build fixes |
+| [Le Philousophe](https://github.com/lephilousophe) | Dynamic relocations for data symbols |
+| [Chris Young](https://github.com/chris-y) | Plugin support for cross-built binutils |
+| [AV00](https://github.com/AV00) | SDK downloads and documentation installation |
+| [damato](https://github.com/AmigaLabs/adtools/commit/6db2ff3dfe82460b1399b9d51920994b99285748) | SFDC prototype parsing and toolchain version information |
+
+[Marlon Beijer](https://github.com/MBeijer) maintained the
+[AmigaPorts fork](https://github.com/AmigaPorts/ppc-amigaos-gcc), including
+GCC 11 and binutils patches and multi-architecture builds. We adapted
+[rjd's `std::strtold` patch](https://github.com/AmigaPorts/ppc-amigaos-gcc/blob/d5dde77aa6a03991cb83792aef778e0f9468f751/gcc/11/patches/0041-Add-strtold-to-the-std-namespace.patch)
+for GCC 16.2. Check the [full contributor list](https://github.com/AmigaLabs/adtools/graphs/contributors)
+and individual patch headers when refreshing the port.
 
 ## Where the build gets its inputs
 
@@ -116,14 +154,16 @@ Compare those trees before importing updates to avoid applying changes twice.
 The [reference build.sh](https://github.com/captain-amygdala/ppc-warpos-toolchain/blob/f6d35e340f774c8579ee95c87ee150ecc952c30f/build.sh)
 records patch order and adds the relocatable prefix patch.
 
-- [GCC patches](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/gcc)
-  cover the GCC 9 MorphOS base, thread support, WarpOS target and relocatable prefix.
+- Apply [warpos-gthr.patch](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/warpos-gthr.patch)
+  and [warpos-target.patch](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/warpos-target.patch)
+  in that order when reproducing the GCC 9 MorphOS-based build. Compare
+  the [relocatable prefix patch](https://github.com/captain-amygdala/ppc-warpos-toolchain/blob/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/gcc/warpos-relocatable-prefix.patch) separately.
   Skip `warpup-spec-mrelocatable.patch` for the native `ppc-warpos` driver.
   It fixes a legacy MorphOS spec file. The WarpOS driver already defaults
   to `-mrelocatable`.
   Compare with [GCC #364](https://github.com/AmigaPorts/gcc/pull/364). Keep the
   WarpOS driver independent of MorphOS DREL and the AmigaOS 4 ELF target.
-- [Numbered binutils patches](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/binutils)
+- [Numbered binutils patches](https://github.com/DvdBoon/ppc-warpos-gcc/tree/691fea6c3b6956af4ea8ad0f327f3681133a65e8/binutils)
   cover ELF input and Hunk output. Compare with [binutils #95](https://github.com/AmigaPorts/binutils-gdb/pull/95)
   and link the [upstream C and C++ examples](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/main/tests).
 - [Aminet ppc-warpos-gcc](https://aminet.net/package/dev/gcc/ppc-warpos-gcc)
