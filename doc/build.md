@@ -143,6 +143,12 @@ the differences between the m68k variants.
 | `ppc-morphos` | `-mclib=ixemul` | `-mclib=libnix` (also `-noixemul`) |
 | `ppc-warpos` | `-mclib=newlib` | — |
 
+Use the runtime name as a make target, for example
+`make TARGET=ppc-morphos libnix` or `make TARGET=ppc-warpos newlib`.
+When the SDK supplies the runtime, `update-<runtime>` fetches the SDK
+archive and `make <runtime>` installs it through the existing `ndk` rule.
+The source builds of `ixemul-full` and `libnix4.library` are m68k only.
+
 Both AmigaOS targets build clib2 from the same `projects/clib2` checkout.
 Run `make TARGET=ppc-amigaos update-clib2` once, then rebuild each target
 in turn. Each has its own build directory and installed libraries.

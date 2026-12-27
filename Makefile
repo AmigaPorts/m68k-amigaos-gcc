@@ -545,7 +545,8 @@ help:
 	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library)"
 	echo "make m68k-amigaos-native build all and the sdks to run on AmigaOS, with this toolchain, into NATIVE_PREFIX"
 	echo "make m68k-amigaos-native-lha  package them as an .lha archive"
-	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libnix, ixemul, ixemul-full, libgcc, clib2, libdebug, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
+	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libgcc, libdebug, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
+	echo "make <runtime>           newlib, libnix, ixemul, ixemul-full, clib2 or clib4, depending on TARGET (see doc/build.md)"
 	echo "make clean               remove the build folder"
 	echo "make clean-<target>      remove the target's build folder"
 	echo "make package             package the prefix folder for the destination host"
@@ -857,6 +858,7 @@ update-vbcc: $(PROJECTS)/vbcc/Makefile
 update-vlink: $(PROJECTS)/vlink/Makefile
 	@scripts/update-module $(PROJECTS)/vlink
 
+ifeq ($(TARGET),m68k-amigaos)
 .PHONY: update-libnix
 update-libnix: $(PROJECTS)/libnix/Makefile.m68k-amigaos
 	@scripts/update-module $(PROJECTS)/libnix
@@ -865,9 +867,16 @@ update-libnix: $(PROJECTS)/libnix/Makefile.m68k-amigaos
 update-ixemul: $(PROJECTS)/ixemul/configure
 	scripts/update-module $(PROJECTS)/ixemul
 
+.PHONY: update-newlib
+update-newlib: $(PROJECTS)/newlib-cygwin/newlib/configure
+	@scripts/update-module $(PROJECTS)/newlib-cygwin
+endif
+
+ifneq (,$(filter m68k-amigaos ppc-amigaos,$(TARGET)))
 .PHONY: update-clib2
 update-clib2: $(PROJECTS)/clib2/LICENSE
 	@scripts/update-module $(PROJECTS)/clib2
+endif
 
 ifeq ($(TARGET),ppc-amigaos)
 .PHONY: update-clib4
@@ -888,10 +897,6 @@ update-libpthread: $(PROJECTS)/aros-stuff/pthreads/Makefile
 
 .PHONY: update-ndk
 update-ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha
-
-.PHONY: update-newlib
-update-newlib: $(PROJECTS)/newlib-cygwin/newlib/configure
-	@scripts/update-module $(PROJECTS)/newlib-cygwin
 
 .PHONY: update-netinclude
 update-netinclude: $(PROJECTS)/amiga-netinclude/README.md
@@ -1616,6 +1621,15 @@ $(BUILD)/vbcc_target_m68k-amigaos/_unpacked: $(DOWNLOAD)/vbcc_target_m68k-amigao
 ifneq (,$(PPC_TARGET))
 # Each PPC SDK supplies its own system headers, C libraries and startup files.
 # Only install the target files, leaving the tools in bin/ to our builds.
+ifeq ($(TARGET),ppc-morphos)
+  SDK_RUNTIMES := ixemul libnix
+else
+  SDK_RUNTIMES := newlib
+endif
+.PHONY: $(SDK_RUNTIMES) $(addprefix update-,$(SDK_RUNTIMES))
+$(SDK_RUNTIMES): ndk
+$(addprefix update-,$(SDK_RUNTIMES)): update-ndk
+
 .PHONY: ndk
 ndk: $(BUILD)/ndk-include_ndk
 
@@ -1823,6 +1837,7 @@ $(PROJECTS)/amiga-netinclude/README.md:
 # libnix
 # =================================================
 
+ifeq ($(TARGET),m68k-amigaos)
 # IXPATHS: libnix's file functions (open, stat, chdir, mkdir, rename, ...) translate Unix paths,
 # such as /Work/src or ../include, into AmigaDOS ones only when it is defined.
 # The AmigaOS-hosted gcc and binutils pass POSIX paths around and DON'T WORK WITHOUT IT.
@@ -1852,6 +1867,7 @@ $(BUILD)/libnix/_done: $(BUILD)/newlib/_done $(BUILD)/ndk-include_ndk $(BUILD)/n
 
 $(PROJECTS)/libnix/Makefile.m68k-amigaos:
 	scripts/repos clone libnix 4
+endif
 
 # =================================================
 # gcc libs
@@ -1923,6 +1939,7 @@ endif
 # =================================================
 # libnix4.library
 # =================================================
+ifeq ($(TARGET),m68k-amigaos)
 .PHONY: libnix4.library
 libnix4.library: $(BUILD)/libnix/libb/libnix4.library
 $(BUILD)/libnix/libb/libnix4.library: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/_done
@@ -1930,11 +1947,13 @@ $(BUILD)/libnix/libb/libnix4.library: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/
 	$(MAKE) -C $(BUILD)/libnix -f $(PROJECTS)/libnix/Makefile.m68k-amigaos root=$(PROJECTS)/libnix libb/libnix4.library $(L2)
 	# libnix's make leaves an up-to-date library alone, older than the stamps above
 	touch $@
+endif
 
 # =================================================
 # clib2
 # =================================================
 
+ifneq (,$(filter m68k-amigaos ppc-amigaos,$(TARGET)))
 .PHONY: clib2
 clib2: $(BUILD)/clib2/_done
 
@@ -1981,6 +2000,7 @@ $(BUILD)/clib2/_done: $(BUILD)/libnix/_done
 	@rsync -a --no-group --delete $(BUILD)/clib2/include $(PREFIX)/$(TARGET)/clib2
 	@rsync -a --no-group --delete $(BUILD)/clib2/lib $(PREFIX)/$(TARGET)/clib2
 	@echo "done" >$@
+endif
 endif
 
 # =================================================
@@ -2037,6 +2057,7 @@ $(PROJECTS)/aros-stuff/pthreads/Makefile:
 # =================================================
 # newlib
 # =================================================
+ifeq ($(TARGET),m68k-amigaos)
 # The only C++ in newlib, its AmigaOS malloc, must not need the C++ runtime,
 # in hosted builds too.
 NEWLIB_CFLAGS ?= $(CFLAGS_FOR_TARGET)
@@ -2166,6 +2187,7 @@ ixemul-full: $(BUILD)/ixemul/_done
 # repos-current: a .repos from before ixemul was a module has no line for it
 $(PROJECTS)/ixemul/configure: | repos-current
 	scripts/repos clone ixemul 4
+endif
 
 # =================================================
 # sdk installation
