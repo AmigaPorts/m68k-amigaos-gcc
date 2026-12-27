@@ -151,7 +151,7 @@ the differences between the m68k variants.
 |---|---|---|
 | `m68k-amigaos` | `-mcrt=newlib` | `-mcrt=clib2`, `-mcrt=ixemul`, `-mcrt=nix20`, `-mcrt=nix13`, `-mcrt=library` |
 | `ppc-amigaos` | `-mcrt=newlib` | `-mcrt=clib2`, `-mcrt=clib2-ts`, `-mcrt=clib4` |
-| `ppc-morphos` | `-mclib=ixemul` | `-mclib=libnix` (also `-noixemul`) |
+| `ppc-morphos` | `-mclib=ixemul` | `-mclib=libnix` (also `-noixemul`), `-mclib=newlib` |
 | `ppc-warpos` | `-mclib=newlib` | — |
 
 Use the runtime name as a make target, for example
@@ -160,13 +160,19 @@ When the SDK supplies the runtime, `update-<runtime>` fetches the SDK
 archive and `make <runtime>` installs it through the existing `ndk` rule.
 The source builds of `ixemul-full`, `libnix4.library` and `newlib.library` are m68k only.
 
-Classic AmigaOS and WarpOS build static Newlib from the same
+Classic AmigaOS, MorphOS and WarpOS build static Newlib from the same
 `projects/newlib-cygwin` checkout. Run `make TARGET=ppc-warpos update-newlib`
 to update it. The classic build also installs an [optional shared
 library](runtimes.md#optional-newliblibrary) for 63 stateless functions.
 AmigaOS 4 uses the SDK's import stubs for the native PowerPC
 [`newlib.library`](https://wiki.amigaos.net/wiki/Newlib_Library).
 The two libraries have different ABIs.
+
+On MorphOS, `make TARGET=ppc-morphos newlib` builds the ABox startup objects
+and libraries for the normal, `-mbaserel32` and `-mresident32` modes. Use
+`-mclib=newlib` when compiling and linking. The port uses AmigaDOS paths
+and requires timer.device V51. It shares Newlib state such as errno between
+tasks. The SDK supplies the default ixemul and optional libnix.
 
 Both AmigaOS targets build clib2 from the same `projects/clib2` checkout.
 Run `make TARGET=ppc-amigaos update-clib2` once, then rebuild each target

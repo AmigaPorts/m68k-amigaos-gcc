@@ -412,7 +412,7 @@ jobs:
             case "$TARGET" in
               m68k-amigaos) crts=(-mcrt=newlib -mcrt=nix20 -mcrt=nix13 -mcrt=library -mcrt=ixemul -mcrt=clib2) ;;
               ppc-amigaos)  crts=(-mcrt=newlib -mcrt=clib2 -mcrt=clib2-ts -mcrt=clib4); threads=(-athread=native) ;;
-              ppc-morphos)  crts=(-mclib=ixemul -mclib=libnix) ;;
+              ppc-morphos)  crts=(-mclib=ixemul -mclib=libnix -mclib=newlib) ;;
               ppc-warpos)   crts=(-mclib=newlib) ;;
             esac
             for crt in "${crts[@]}"; do
@@ -508,18 +508,43 @@ jobs:
           }
           EOF
           if [ "$TARGET" = ppc-morphos ]; then
+            for model in '' -mbaserel32 -mresident32; do
+              flags=(-mclib=newlib ${model:+"$model"})
+              dir=$("$TARGET-gcc" "${flags[@]}" -print-multi-directory)
+              case "$model" in
+                '') test "$dir" = newlib ;;
+                *)  test "$dir" = libb32/newlib ;;
+              esac
+              "$TARGET-g++" "${flags[@]}" -std=c++17 -O2 -x c++ -Wl,-Map,"$RUNNER_TEMP/newlib.map" \
+                -o "$RUNNER_TEMP/hello-newlib$model" - <<'EOF'
+          #include <cstdlib>
+          #include <iostream>
+          #include <newlib.h>
+          #include <string>
+          static thread_local std::string number("42");
+          int main() { std::cout << std::atoi(number.c_str()) << std::endl; }
+          EOF
+              grep -Fq "/lib/$dir/libc.a(" "$RUNNER_TEMP/newlib.map"
+              grep -Fq "/lib/gcc/$TARGET/$gcc_version/$dir/libstdc++.a(" "$RUNNER_TEMP/newlib.map"
+            done
             "$TARGET-g++" -noixemul -mbaserel32 -O2 -x c++ -o "$RUNNER_TEMP/hello-libnix" - <<'EOF'
           #include <string>
           int main() { try { throw std::string("Hello"); } catch (const std::string &s) { return s.empty(); } }
           EOF
           fi
-          "$TARGET-gcc" -O2 -x objective-c -o "$RUNNER_TEMP/hello-objc" - -lobjc <<'EOF'
+          objc_crts=('')
+          if [ "$TARGET" = ppc-morphos ]; then
+            objc_crts+=(-mclib=newlib)
+          fi
+          for crt in "${objc_crts[@]}"; do
+            "$TARGET-gcc" ${crt:+"$crt"} -O2 -x objective-c -o "$RUNNER_TEMP/hello-objc$crt" - -lobjc <<'EOF'
           #include <objc/Object.h>
           #include <objc/runtime.h>
           @interface Hello : Object @end
           @implementation Hello @end
           int main(void) { return objc_getClass("Hello") == Nil; }
           EOF
+          done
           file "$RUNNER_TEMP/hello-c" "$RUNNER_TEMP/hello-cxx" "$RUNNER_TEMP/hello-objc"
 
       - name: Testsuite summaries

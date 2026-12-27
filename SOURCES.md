@@ -106,9 +106,10 @@ defaults leave local overrides intact. See [version management](doc/branches.md)
   previously used for AmigaOS 4. Update the module once with `update-clib2`.
   Test both `library/GNUmakefile.68k` and `library/GNUmakefile.os4` through
   the wrapper's `clib2` target before tagging a release.
-- Classic AmigaOS and WarpOS build static Newlib from
+- Classic AmigaOS, MorphOS and WarpOS build static Newlib from
   [AmigaPorts/newlib-cygwin](https://github.com/AmigaPorts/newlib-cygwin/tree/amiga).
-  Compare [the WarpOS port](https://github.com/AmigaPorts/newlib-cygwin/pull/93)
+  Compare [the MorphOS port](https://github.com/AmigaPorts/newlib-cygwin/pull/95),
+  [the WarpOS port](https://github.com/AmigaPorts/newlib-cygwin/pull/93)
   and [the optional classic shared library](https://github.com/AmigaPorts/newlib-cygwin/pull/94).
   The classic library exports a subset of stateless functions via Exec vectors.
 - The AmigaOS 4 SDK's `newlib/lib/libc.a` contains import stubs for
@@ -143,6 +144,15 @@ gh api 'repos/NetBSD/pkgsrc/commits?sha=trunk&path=cross/ppc-morphos-gcc&per_pag
 | [ppc-morphos-gcc](https://github.com/NetBSD/pkgsrc/tree/trunk/cross/ppc-morphos-gcc) | [GCC 15.2.0, 97f4f3b9](https://github.com/NetBSD/pkgsrc/tree/97f4f3b911849f10b8e80de1f968d3b666ec7bfd/cross/ppc-morphos-gcc), starting with `files/gcc-15-morphos.diff` | [GCC #365](https://github.com/AmigaPorts/gcc/pull/365) |
 | [ppc-morphos-binutils](https://github.com/NetBSD/pkgsrc/tree/trunk/cross/ppc-morphos-binutils) | [binutils 2.45.1, 9e670519](https://github.com/NetBSD/pkgsrc/tree/9e670519952ac8b58a60cbe611f540cda727b7c8/cross/ppc-morphos-binutils), starting with `files/binutils-2.45.1-morphos.diff` | [binutils #96](https://github.com/AmigaPorts/binutils-gdb/pull/96) |
 | [ppc-morphos-sdk](https://github.com/NetBSD/pkgsrc/tree/trunk/cross/ppc-morphos-sdk) | [SDK 20260529, 31d219ee](https://github.com/NetBSD/pkgsrc/tree/31d219ee21c0698b9d7e26eca7fac8076f5af6f3/cross/ppc-morphos-sdk) | `ppc-morphos` in `default-archives` and the Makefile's `ndk-include_ndk` rule |
+
+The [MorphOS Newlib port](https://github.com/AmigaPorts/newlib-cygwin/pull/95)
+in `newlib/libc/sys/morphos/` uses the ABox SDK interfaces and shares
+`sys/amigaos/dirent.c` with the classic port. Its startup objects are built
+from source. Compare the SDK's Exec, DOS and timer.device declarations
+and the pkgsrc GCC driver specs when updating. Keep
+[the GCC multilib directories](https://github.com/AmigaPorts/gcc/pull/370)
+in sync with Newlib's install paths. Check the link maps for `-mclib=newlib`
+with and without `-mbaserel32` and `-mresident32`.
 
 The MorphOS Team publishes [SDK downloads](https://www.morphos-team.net/downloads)
 and [SDK sources](https://www.morphos-team.net/sources) separately. The build

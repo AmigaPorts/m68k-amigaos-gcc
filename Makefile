@@ -834,6 +834,8 @@ ifeq ($(TARGET),ppc-amigaos)
 update: update-clib2 update-clib4
 else ifeq ($(TARGET),ppc-warpos)
 update: update-libpthread update-newlib
+else ifeq ($(TARGET),ppc-morphos)
+update: update-newlib
 else ifeq ($(TARGET),m68k-amigaos)
 update: update-ira update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libpthread update-newlib update-netinclude
 endif
@@ -889,7 +891,7 @@ update-ixemul: $(PROJECTS)/ixemul/configure
 	scripts/update-module $(PROJECTS)/ixemul
 endif
 
-ifneq (,$(filter m68k-amigaos ppc-warpos,$(TARGET)))
+ifneq (,$(filter m68k-amigaos ppc-morphos ppc-warpos,$(TARGET)))
 .PHONY: update-newlib
 update-newlib: $(PROJECTS)/newlib-cygwin/newlib/configure
 	@scripts/update-module $(PROJECTS)/newlib-cygwin
@@ -1096,6 +1098,7 @@ ifneq (,$(PPC_TARGET))
     export glibcxx_cv_PTHREAD_COND_CLOCKWAIT := no
     GCC_TARGET_PREREQ += $(BUILD)/clib2/_done $(BUILD)/clib4/_done
   else ifeq ($(TARGET),ppc-morphos)
+    GCC_TARGET_PREREQ += $(BUILD)/newlib/_done
     PPC_GCC_CONFIG += --with-sysroot=$(PREFIX)/$(TARGET) --with-build-sysroot=$(PREFIX)/$(TARGET) \
       --disable-sjlj-exceptions --enable-multilib
   else ifeq ($(TARGET),ppc-warpos)
@@ -2104,7 +2107,7 @@ $(BUILD_TOOLS)/m68k-gas/_done: $(BUILD)/binutils/_done
 WARP_STARTUP := $(PROJECTS)/newlib-cygwin/newlib/libc/sys/warpos/startup
 endif
 
-ifneq (,$(filter m68k-amigaos ppc-warpos,$(TARGET)))
+ifneq (,$(filter m68k-amigaos ppc-morphos ppc-warpos,$(TARGET)))
 # The only C++ in newlib, its AmigaOS malloc, must not need the C++ runtime,
 # in hosted builds too.
 NEWLIB_CFLAGS ?= $(CFLAGS_FOR_TARGET)
@@ -2122,10 +2125,13 @@ NEWLIB_FILES = $(shell find 2>/dev/null $(PROJECTS)/newlib-cygwin/newlib -type f
 .PHONY: newlib
 newlib: $(BUILD)/newlib/_done
 
-ifeq ($(TARGET),ppc-warpos)
+ifneq (,$(PPC_TARGET))
 newlib: ndk
-  NEWLIB_FLAGS += --enable-newlib-mb --disable-shared --disable-multilib
-  NEWLIB_BINUTILS_PREREQ := $(BUILD_TOOLS)/m68k-gas/_done
+  NEWLIB_FLAGS += --enable-newlib-mb --disable-shared
+  ifeq ($(TARGET),ppc-warpos)
+    NEWLIB_FLAGS += --disable-multilib
+    NEWLIB_BINUTILS_PREREQ := $(BUILD_TOOLS)/m68k-gas/_done
+  endif
 else
 # --disable-newlib-reent-check-verify: with reent-small, newlib otherwise
 # asserts on every lazily allocated reent field, so rand(), strtok() or
@@ -2201,7 +2207,9 @@ $(BUILD)/newlib/newlib/Makefile: $(PROJECTS)/newlib-cygwin/newlib/configure $(wi
 
 $(PROJECTS)/newlib-cygwin/newlib/configure:
 	scripts/repos clone newlib-cygwin 4
+endif
 
+ifeq ($(TARGET),m68k-amigaos)
 # =================================================
 # ixemul
 # =================================================
