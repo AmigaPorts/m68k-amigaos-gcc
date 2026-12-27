@@ -12,13 +12,32 @@ you port a new revision and record any changes you deliberately skipped.
 |---|---|
 | Compiler and assembler/linker | [default-repos](default-repos) selects [GCC amiga16.2](https://github.com/AmigaPorts/gcc/tree/amiga16.2) and [binutils-gdb amiga-2.47](https://github.com/AmigaPorts/binutils-gdb/tree/amiga-2.47). The target changes live in those repositories. |
 | Host tools | [sfdc and fd2sfd](https://github.com/AmigaPorts/sfdc), [fd2pragma](https://github.com/AmigaPorts/fd2pragma), [FlexCat](https://github.com/AmigaPorts/flexcat) and [lha](https://github.com/AmigaPorts/lha) also come from `default-repos`. |
-| Base SDKs and AmigaOS 4 C libraries | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target and extracts the needed files. |
+| Base SDKs and clib4 | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target and extracts the needed files. |
+| C runtimes | See [runtime sources](#runtime-sources) and the [compiler options](doc/build.md#c-runtime-selection). |
 | Additional SDKs | [sdk/](sdk/) contains the URLs, checksums, target lists and installation rules. `BUNDLED_SDKS` in the Makefile lists what each platform kit already supplies. See [SDK coverage](doc/build.md#beyond-make-all). |
 | Release sources | [Release engineering](doc/releng.md) describes the module tags. Check the installed `.manifest` for the actual module commits and the matching wrapper tag for archive and submodule pins. |
 
 For an existing build, run `scripts/repos list` to see the selected refs.
 The first make copies `default-repos` to `.repos`. Later changes to the
 defaults leave local overrides intact. See [version management](doc/branches.md).
+
+## Runtime sources
+
+- Both AmigaOS targets use [AmigaPorts/clib2](https://github.com/AmigaPorts/clib2)
+  from `default-repos`. [clib2 #7](https://github.com/AmigaPorts/clib2/pull/7)
+  imported the [sodero revision](https://github.com/sodero/clib2/tree/1a42c693e03881f6f969c43ab36ce20d2569751d)
+  previously used for AmigaOS 4. Update the module once with `update-clib2`.
+  Test both `library/GNUmakefile.68k` and `library/GNUmakefile.os4` through
+  the wrapper's `clib2` target before tagging a release.
+- The m68k [newlib port](https://github.com/AmigaPorts/newlib-cygwin/tree/amiga)
+  uses m68k registers in its startup and locking code. AmigaOS 4 uses the
+  SDK's `newlib.library` interface. WarpOS links static newlib with a 68k
+  loader and PPC startup code. See [Newlib_WarpOS](https://github.com/DvdBoon/Newlib_WarpOS/tree/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c)
+  for the WarpOS sources when comparing SDK updates.
+- The m68k [ixemul](https://github.com/AmigaPorts/ixemul) and
+  [libnix](https://github.com/AmigaPorts/libnix) modules use the classic ABI.
+  Keep the MorphOS versions together with their ABox startup objects and
+  r13 base-relative libraries from the [MorphOS SDK](#ppc-morphos).
 
 ## ppc-morphos
 
@@ -85,11 +104,9 @@ changes against the existing implementation before importing older patches.
   include [SDK 54.25](https://www.hyperion-entertainment.com/index.php/downloads?file=137&view=details).
   Check the nested `SDK_Install` archives for base, ExecSG, newlib and MUI
   when changing the `ppc-amigaos` entry.
-- The separate `os4-clib2` and `os4-clib4` entries pin
-  [sodero/clib2](https://github.com/sodero/clib2) and
-  [AmigaLabs/clib4](https://github.com/AmigaLabs/clib4) by commit. Use
-  `update-clib2` and `update-clib4` with `TARGET=ppc-amigaos`. The
-  `clib2` Git module in `default-repos` is for m68k.
+- The `os4-clib4` entry pins [AmigaLabs/clib4](https://github.com/AmigaLabs/clib4)
+  by commit. Use `make TARGET=ppc-amigaos update-clib4` to fetch it.
+  See [runtime sources](#runtime-sources) for clib2 and newlib.
 
 ## SDK add-ons and generated headers
 

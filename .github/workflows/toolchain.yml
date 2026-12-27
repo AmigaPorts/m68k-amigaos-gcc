@@ -406,6 +406,27 @@ jobs:
                          "Missing reserved Codesets interface slot");
           #endif
           EOF
+
+            # Link the same program against every runtime in the distribution.
+            threads=()
+            case "$TARGET" in
+              m68k-amigaos) crts=(-mcrt=newlib -mcrt=nix20 -mcrt=nix13 -mcrt=library -mcrt=ixemul -mcrt=clib2) ;;
+              ppc-amigaos)  crts=(-mcrt=newlib -mcrt=clib2 -mcrt=clib2-ts -mcrt=clib4); threads=(-athread=native) ;;
+              ppc-morphos)  crts=(-mclib=ixemul -mclib=libnix) ;;
+              ppc-warpos)   crts=(-mclib=newlib) ;;
+            esac
+            for crt in "${crts[@]}"; do
+              "$TARGET-gcc" "$crt" "${threads[@]}" -O2 -fno-builtin -x c \
+                -o "$RUNNER_TEMP/hello$crt" - -lm <<'EOF'
+          #include <math.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          int main(int argc, char **argv) {
+            double value = strtod(argc > 1 ? argv[1] : "4", NULL);
+            return printf("%g\n", sqrt(value)) < 0;
+          }
+          EOF
+            done
           fi
           "$TARGET-gcc" -O2 -x c -o "$RUNNER_TEMP/hello-c" - <<'EOF'
           #include <stdio.h>

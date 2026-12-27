@@ -866,14 +866,12 @@ update-ixemul: $(PROJECTS)/ixemul/configure
 	scripts/update-module $(PROJECTS)/ixemul
 
 .PHONY: update-clib2
-ifeq ($(TARGET),ppc-amigaos)
-update-clib2: $(DOWNLOAD)/$(os4-clib2_ARCHIVE)
-
-.PHONY: update-clib4
-update-clib4: $(DOWNLOAD)/$(os4-clib4_ARCHIVE)
-else
 update-clib2: $(PROJECTS)/clib2/LICENSE
 	@scripts/update-module $(PROJECTS)/clib2
+
+ifeq ($(TARGET),ppc-amigaos)
+.PHONY: update-clib4
+update-clib4: $(DOWNLOAD)/$(os4-clib4_ARCHIVE)
 endif
 
 .PHONY: update-libc-test
@@ -1940,6 +1938,11 @@ $(BUILD)/libnix/libb/libnix4.library: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/
 .PHONY: clib2
 clib2: $(BUILD)/clib2/_done
 
+$(PROJECTS)/clib2/LICENSE:
+	scripts/repos clone clib2 4
+
+$(BUILD)/clib2/_done: $(PROJECTS)/clib2/LICENSE $(shell find 2>/dev/null $(PROJECTS)/clib2 -not \( -path $(PROJECTS)/clib2/.git -prune \) -type f) $(BUILD)/gcc/_done
+
 ifeq ($(TARGET),ppc-amigaos)
 # Build the C libraries before configuring the corresponding GCC multilibs.
 OS4_SDK := $(PREFIX)/$(TARGET)/SDK
@@ -1947,12 +1950,12 @@ OS4_CLIB_FLAGS := AR="$(TARGET)-ar -q" RANLIB="$(TARGET)-ranlib"
 # The library makefiles set their own target CFLAGS and use VERBOSE as a command prefix.
 $(BUILD)/clib2/_done $(BUILD)/clib4/_done: private MAKEOVERRIDES :=
 
-$(BUILD)/clib2/_done: $(DOWNLOAD)/$(os4-clib2_ARCHIVE) $(BUILD)/gcc/_done
+$(BUILD)/clib2/_done:
 	mkdir -p $(@D) $(OS4_SDK)/clib2
-	tar xzf $< --strip-components=1 -C $(@D)
-	$(L0)"make clib2"$(L1) $(MAKE) -C $(@D)/library -f GNUmakefile.os4 $(OS4_CLIB_FLAGS) \
-	  CC="$(TARGET)-gcc -Wno-error=int-conversion -Wno-error=incompatible-pointer-types -Wno-error=implicit-function-declaration" $(L2)
-	rsync -a --no-group $(@D)/library/{include,lib,lib.threadsafe} $(@D)/LICENSE $(OS4_SDK)/clib2/
+	rsync -a --no-group --delete $(PROJECTS)/clib2/library/ $(@D)/
+	$(L0)"make clib2"$(L1) $(MAKE) -C $(@D) -f GNUmakefile.os4 $(OS4_CLIB_FLAGS) \
+	  CC="$(TARGET)-gcc -mcrt=clib2" SDK_INCLUDE=$(OS4_SDK)/include/include_h NET_INCLUDE=$(OS4_SDK)/include/netinclude $(L2)
+	rsync -a --no-group $(@D)/{include,lib,lib.threadsafe} $(PROJECTS)/clib2/LICENSE $(OS4_SDK)/clib2/
 	echo "done" >$@
 
 # clib4's crtbegin defines its own .eh_frame marker.
@@ -1967,7 +1970,7 @@ $(BUILD)/clib4/_done: $(DOWNLOAD)/$(os4-clib4_ARCHIVE) $(BUILD)/gcc/_done
 	cp $(@D)/LICENSE* $(OS4_SDK)/clib4/
 	echo "done" >$@
 else
-$(BUILD)/clib2/_done: $(PROJECTS)/clib2/LICENSE $(shell find 2>/dev/null $(PROJECTS)/clib2 -not \( -path $(PROJECTS)/clib2/.git -prune \) -type f) $(BUILD)/libnix/_done $(BUILD)/gcc/_done
+$(BUILD)/clib2/_done: $(BUILD)/libnix/_done
 	$(if $(filter %/gcc/_done,$?),rm -rf $(BUILD)/clib2)
 	@mkdir -p $(BUILD)/clib2/
 	@rsync -a --no-group $(PROJECTS)/clib2/library/* $(BUILD)/clib2
@@ -1978,9 +1981,6 @@ $(BUILD)/clib2/_done: $(PROJECTS)/clib2/LICENSE $(shell find 2>/dev/null $(PROJE
 	@rsync -a --no-group --delete $(BUILD)/clib2/include $(PREFIX)/$(TARGET)/clib2
 	@rsync -a --no-group --delete $(BUILD)/clib2/lib $(PREFIX)/$(TARGET)/clib2
 	@echo "done" >$@
-
-$(PROJECTS)/clib2/LICENSE:
-	scripts/repos clone clib2 4
 endif
 
 # =================================================

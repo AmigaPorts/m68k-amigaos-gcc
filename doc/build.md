@@ -130,9 +130,26 @@ Each cross build includes binutils, C, C++ and Objective-C compilers,
 `fd2pragma`, `sfdc` and `fd2sfd`. As on m68k, `all-dist` adds FlexCat
 and its translation templates on Linux and macOS.
 
-AmigaOS 4 defaults to newlib. The build also compiles clib2 and clib4
-from source and installs them in the SDK for `-mcrt=clib2`,
-`-mcrt=clib2-ts` and `-mcrt=clib4`. For dynamic linking with the C driver,
+### C runtime selection
+
+Use the same runtime option when compiling and linking. The table covers
+the runtimes installed by `make all`. See [C runtimes](runtimes.md) for
+the differences between the m68k variants.
+
+| Target | Default | Other options |
+|---|---|---|
+| `m68k-amigaos` | `-mcrt=newlib` | `-mcrt=clib2`, `-mcrt=ixemul`, `-mcrt=nix20`, `-mcrt=nix13`, `-mcrt=library` |
+| `ppc-amigaos` | `-mcrt=newlib` | `-mcrt=clib2`, `-mcrt=clib2-ts`, `-mcrt=clib4` |
+| `ppc-morphos` | `-mclib=ixemul` | `-mclib=libnix` (also `-noixemul`) |
+| `ppc-warpos` | `-mclib=newlib` | — |
+
+Both AmigaOS targets build clib2 from the same `projects/clib2` checkout.
+Run `make TARGET=ppc-amigaos update-clib2` once, then rebuild each target
+in turn. Each has its own build directory and installed libraries.
+The [runtime sources](../SOURCES.md#runtime-sources) describe which
+libraries depend on target-specific startup code and SDK interfaces.
+
+AmigaOS 4 installs clib2 and clib4 in the SDK. For dynamic linking with the C driver,
 use `-use-dynld -athread=native`. These libraries lack the SPE startup
 files needed to link A1222 programs with `-mcpu=8548`. For Objective-C
 with clib2 or exceptions, use `-athread=native` when linking with gcc.
