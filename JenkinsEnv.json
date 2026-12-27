@@ -62,7 +62,7 @@
             "Target": "ppc-warpos",
             "PathPrefix": "ppc-warpos",
             "BinutilsBranch": "amiga-2.47",
-            "GCCBranch": "port/ppc-warpos-amiga16.2"
+            "GCCBranch": "amiga16.2"
         }
     ]
 }
