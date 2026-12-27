@@ -6,6 +6,44 @@ in [AmigaPorts/m68k-amigaos-gcc#548](https://github.com/AmigaPorts/m68k-amigaos-
 Follow the project links for newer versions. Update the comparison point when
 you port a new revision and record any changes you deliberately skipped.
 
+## Credits
+
+### MorphOS
+
+The [MorphOS Team](https://www.morphos-team.net/sources) developed the
+SDK and the GCC and binutils ports. Emmanuel Lesueur and Harry Sintonen
+contributed the [MorphOS linker support](https://github.com/NetBSD/pkgsrc/blob/9e670519952ac8b58a60cbe611f540cda727b7c8/cross/ppc-morphos-binutils/files/binutils-2.45.1-morphos.diff#L1968-L1969).
+Harry also wrote the [GCC threading and atomic support](https://github.com/NetBSD/pkgsrc/blob/97f4f3b911849f10b8e80de1f968d3b666ec7bfd/cross/ppc-morphos-gcc/files/gcc-15-morphos.diff#L1656).
+[Jonathan Schleifer](https://www.netbsd.org/people/developers.html#js)
+maintains the [NetBSD pkgsrc packages](#ppc-morphos) and contributed fixes
+for base-relative addressing and Objective-C.
+
+### WarpOS
+
+[Sam Jordan and Haage & Partner](https://amigamagazine.info/pdf/AM_94.pdf#page=16)
+developed the WarpOS kernel. Dennis van der Boon published
+[ppc-warpos-gcc](https://aminet.net/dev/gcc/ppc-warpos-gcc.readme),
+ported [Newlib to WarpOS](https://github.com/DvdBoon/Newlib_WarpOS) and
+wrote the [PowerPC Hunk linker patches](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/binutils).
+These build on the Amiga Hunk backend by Leonard Norrgard, Stephan Thesing
+and Stefan “bebbo” Franke. The GCC port builds on the MorphOS Team's GCC 9
+patches and [Sebastian Bauer's WarpOS thread support](https://github.com/captain-amygdala/ppc-warpos-toolchain/blob/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/gcc/warpos-gthr.patch#L62).
+Claude Schwarz (captain-amygdala) assembled the [Linux cross-toolchain](#ppc-warpos)
+and added support for relocating the installation.
+
+### AmigaOS 4
+
+[Hyperion Entertainment](https://www.hyperion-entertainment.com/index.php/corporate)
+and the AmigaOS 4 developers provide the platform and SDK. Thomas Frieden
+contributed the [GCC backend](https://github.com/AmigaPorts/gcc/blob/amiga16.2/gcc/config/rs6000/amigaos.cc)
+and Jens Langner the [target options](https://github.com/AmigaPorts/gcc/blob/amiga16.2/gcc/config/rs6000/amigaos.opt).
+Sebastian Bauer contributed the adtools compiler patches, thread support
+and tests. Georgios Sokianos contributed GCC 15 and binutils 2.40 patches.
+The [AmigaPorts GCC 11 series](#ppc-amigaos) also includes work by
+Ola Söder, Marlon Beijer and [rjd](https://github.com/3246251196).
+We adapted rjd's [`std::strtold` patch](https://github.com/AmigaPorts/ppc-amigaos-gcc/blob/d5dde77aa6a03991cb83792aef778e0f9468f751/gcc/11/patches/0041-Add-strtold-to-the-std-namespace.patch)
+for GCC 16.2.
+
 ## Where the build gets its inputs
 
 | Input | Where to look |
@@ -94,7 +132,8 @@ changes against the existing implementation before importing older patches.
 - [AmigaPorts/ppc-amigaos-gcc](https://github.com/AmigaPorts/ppc-amigaos-gcc)
   has [GCC 11 patches](https://github.com/AmigaPorts/ppc-amigaos-gcc/tree/d5dde77aa6a03991cb83792aef778e0f9468f751/gcc/11/patches)
   and [binutils 2.40](https://github.com/AmigaPorts/ppc-amigaos-gcc/tree/d5dde77aa6a03991cb83792aef778e0f9468f751/binutils/2.40).
-  GCC patch 0041 is the source of the newlib `std::strtold` change in
+  rjd's patch `0041-Add-strtold-to-the-std-namespace.patch` is the source
+  of the newlib `std::strtold` change in
   [GCC #366](https://github.com/AmigaPorts/gcc/pull/366).
 - [AmigaLabs/adtools](https://github.com/AmigaLabs/adtools/tree/master)
   provides [GCC and binutils patch series](https://github.com/AmigaLabs/adtools/tree/4551c9fb986f05decb37312641c96a9f0d240f4b)

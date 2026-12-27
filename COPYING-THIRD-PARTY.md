@@ -1,5 +1,8 @@
 # COPYRIGHTS
 
+See the [PowerPC credits](SOURCES.md#credits) for the MorphOS, WarpOS and
+AmigaOS 4 developers and the origins of the toolchain patches.
+
 * amiga-netinclude: 'Roadshow' -- Amiga TCP/IP stack, Copyright (C) 2001-2016 by Olaf Barthel. Freely Distributable.
 * aros-stuff: libpthread, Copyright (C) 2014 Szilard Biro.
 * binutils and gdb: Free Software Foundation, GNU GENERAL PUBLIC LICENSE V3.
