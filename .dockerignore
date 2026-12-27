@@ -6,5 +6,6 @@ download/
 log/
 projects/
 .repos*
+.target
 .tmp-*
 tmp/

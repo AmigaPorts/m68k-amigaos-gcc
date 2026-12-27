@@ -23,8 +23,19 @@ $(eval SHELL = $(shell which bash 2>/dev/null) )
 HOST ?=
 PPC_TARGETS := ppc-amigaos ppc-morphos ppc-warpos
 TARGETS := m68k-amigaos $(PPC_TARGETS)
+NO_TARGET_GOALS := help b v branch release-tag release-reviewers print-TARGETS
+
+# Select the build tree before looking up its .prefix. An exported TARGET
+# overrides the checkout's choice for this shell only.
+SAVED_TARGET := $(file <.target)
+ifeq ($(origin TARGET),undefined)
+  TARGET := $(SAVED_TARGET)
+  ifneq (,$(and $(TARGET),$(filter-out $(NO_TARGET_GOALS) print-% info,$(MAKECMDGOALS))))
+    $(info TARGET=$(TARGET), from .target)
+  endif
+endif
 ifeq (,$(strip $(TARGET)))
-  ifneq (,$(filter-out help b v branch release-tag release-reviewers print-TARGETS,$(MAKECMDGOALS)))
+  ifneq (,$(filter-out $(NO_TARGET_GOALS),$(MAKECMDGOALS)))
     $(error Set TARGET to one of: $(TARGETS))
   endif
 else ifneq (1,$(words $(TARGET)))
@@ -32,6 +43,7 @@ else ifneq (1,$(words $(TARGET)))
 else ifeq (,$(filter $(TARGETS),$(TARGET)))
   $(error Invalid TARGET '$(TARGET)'. Choose one of: $(TARGETS))
 endif
+export TARGET
 PPC_TARGET := $(filter $(PPC_TARGETS),$(TARGET))
 
 # Keep native builds identical to the original build.  HOST is only set when
@@ -479,6 +491,17 @@ ifeq ($(filter $(NO_PREFIX_GOALS),$(GOALS)),)
   endif
 endif
 
+# Remember a command-line selection after checking the build configuration.
+# Leave the selection alone for recursive makes, make -n and make -q.
+ifeq ($(MAKELEVEL):$(origin TARGET),0:command line)
+  SHORT_FLAGS := $(filter-out -%,$(firstword $(MAKEFLAGS)))
+  ifeq (,$(findstring n,$(SHORT_FLAGS))$(findstring q,$(SHORT_FLAGS)))
+    ifneq ($(SAVED_TARGET),$(TARGET))
+      $(if $(TARGET),$(file >.target,$(TARGET)))
+    endif
+  endif
+endif
+
 # =================================================
 # determine exe extension for cygwin
 $(eval MYMAKE = $(shell which $(MAKE) 2>/dev/null) )
@@ -569,7 +592,7 @@ help:
 	echo "Parameters:"
 	echo "PREFIX=<path>            install directory; required once, the build tree remembers it"
 	echo "NATIVE_PREFIX=<path>     install directory of m68k-amigaos-native (default: output/amigaos/<PREFIX's name>)"
-	echo "TARGET=<target>          required, one of $(TARGETS)"
+	echo "TARGET=<target>          remembered in .target after the first selection ($(TARGETS))"
 	echo "THREADS=no|$(THREAD_MODEL)       gcc's thread model (default: $(THREAD_MODEL))"
 	echo "ADDLANG=lang,lang...     configure additional language frontends"
 	echo "board=volamos/<flags>    the board of the gcc testsuites, e.g. board=volamos/-mcrt=newlib"
@@ -2789,6 +2812,7 @@ check-libc-test: $(PROJECTS)/libc-test/Makefile $(MIN_IF_MISSING) $(LIBC_TEST_PR
 .PHONY: info
 info:
 	echo $@ $(UNAME_S)
+	echo TARGET=$(TARGET)
 	echo PREFIX=$(PREFIX)
 	echo GCC_VERSION=$(GCC_VERSION)
 	echo CFLAGS=$(CFLAGS)

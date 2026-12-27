@@ -93,7 +93,8 @@ the m68k testsuites.
 A failure in any target fails the workflow.
 The AmigaOS and Windows hosted builds still target m68k.
 
-An explicit make request runs once and requires `TARGET`, just like a [local build](build.md#powerpc-cross-compilers).
+An explicit make request runs once and requires `TARGET`. CI starts with
+a fresh checkout and has no [saved target](build.md#powerpc-cross-compilers).
 
 ## /ci comments
 

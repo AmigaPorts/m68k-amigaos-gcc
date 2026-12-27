@@ -70,9 +70,11 @@ cd m68k-amigaos-gcc
 make update TARGET=m68k-amigaos
 ```
 
-Select a target for each build, update, clean and package command. You can
-also export `TARGET` in your shell. The four choices are `m68k-amigaos`,
-`ppc-amigaos`, `ppc-morphos` and `ppc-warpos`.
+Choose a target once per checkout. A fresh checkout has no default.
+Passing `TARGET=` on the make command line saves the selection in `.target`
+at the root of the checkout. Later builds, updates, tests, packages and
+clean commands reuse it. Run `make print-TARGET` to see the active target.
+An exported `TARGET` overrides the saved choice until you unset it.
 
 The default configuration builds GCC 16.2. `make branch` selects another GCC
 branch, as described under [Version management](branches.md).
@@ -115,10 +117,19 @@ make -j4 all TARGET=ppc-morphos PREFIX=$HOME/ppc-morphos-gcc
 make -j4 all TARGET=ppc-warpos PREFIX=$HOME/ppc-warpos-gcc
 ```
 
-The prefix is saved in `build-<system>-<target>/.prefix`.
-Keep passing `TARGET` for later commands, including `clean` and `update`.
-For example, `make TARGET=ppc-morphos ndk` installs just its SDK and
-`make TARGET=ppc-morphos all` builds the toolchain.
+The prefix is saved in `build-<system>-<target>/.prefix`. Switching back
+to a target automatically restores its prefix. After the builds above,
+the following commands use the WarpOS prefix first and the MorphOS prefix
+for the last two commands.
+
+```sh
+make package
+make TARGET=ppc-morphos ndk
+make all
+```
+
+`make clean` removes the active build tree and its prefix setting.
+The target stays selected. Remove `.target` to forget that selection.
 
 | Target | SDK archive | Target files under the prefix |
 |---|---|---|

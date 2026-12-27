@@ -8,6 +8,7 @@ projects
 .vscode
 .DS_Store
 .repos*
+/.target
 .manifest
 result
 result-*
