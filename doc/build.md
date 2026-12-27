@@ -169,6 +169,13 @@ With WarpOS threads enabled, the build updates the thread routines in
 libgccwos and the corresponding C++ header. Rebuild code that embeds
 mutexes or condition variables to pick up the corrected alignment.
 
+The WarpOS `libpthread` target builds [WarpOS_Ports](../SOURCES.md#ppc-warpos)
+and installs `pthread.h` and `semaphore.h` with the library. It is part of
+`make all`. Compile POSIX thread and semaphore users with `-D_POSIX_THREADS`
+and link with `-lpthread`. Use `-lamigawos` for the SDK's Amiga support
+functions. The SDK installation also handles the spelling of `SDL_image`
+expected by `-woslibs` on case-sensitive filesystems.
+
 The build downloads and checks the archives listed in `default-archives`.
 As for m68k, `make package` archives the entire installation prefix,
 including the target SDK. The SDKs retain their own license terms.

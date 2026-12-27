@@ -587,7 +587,7 @@ endif
 
 .PHONY: all
 ifneq (,$(PPC_TARGET))
-all: min fd2pragma sfdc
+all: min fd2pragma sfdc $(if $(filter ppc-warpos,$(TARGET)),libpthread)
 else
 all: gcc binutils $(ALL_GDB) gprof fd2pragma ira sfdc vasm libnix ixemul libgcc clib2 libpthread ndk ndk13 libnix4.library
 endif
@@ -809,6 +809,8 @@ repos-current:
 update: repos-current update-gcc update-binutils update-lha update-fd2pragma update-flexcat update-sfdc update-ndk
 ifeq ($(TARGET),ppc-amigaos)
 update: update-clib2 update-clib4
+else ifeq ($(TARGET),ppc-warpos)
+update: update-libpthread
 else ifeq ($(TARGET),m68k-amigaos)
 update: update-ira update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libpthread update-newlib update-netinclude
 endif
@@ -883,9 +885,14 @@ endif
 update-libc-test: $(PROJECTS)/libc-test/Makefile
 	scripts/update-module $(PROJECTS)/libc-test
 
+ifeq ($(TARGET),ppc-warpos)
+.PHONY: update-libpthread
+update-libpthread: $(DOWNLOAD)/$(warpos-ports_ARCHIVE)
+else ifeq ($(TARGET),m68k-amigaos)
 .PHONY: update-libpthread
 update-libpthread: $(PROJECTS)/aros-stuff/pthreads/Makefile
 	@scripts/update-module $(PROJECTS)/aros-stuff
+endif
 
 .PHONY: update-ndk
 update-ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha
@@ -1624,6 +1631,12 @@ $(addprefix update-,$(SDK_RUNTIMES)): update-ndk
 
 .PHONY: ndk
 ndk: $(BUILD)/ndk-include_ndk
+ifeq ($(TARGET),ppc-warpos)
+	# -woslibs requests SDL_Image. The SDK ships SDL_image.
+	cd $(PREFIX)/$(TARGET)/newlib/lib && if test ! -e libSDL_Image.a; then \
+	  ln -s libSDL_image.a libSDL_Image.a; \
+	fi
+endif
 
 $(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha | $(PREFIX_STAMP) $(LHA_PREREQ)
 	mkdir -p $(BUILD)/ndk-include $(PREFIX)/$(TARGET)
@@ -2004,9 +2017,23 @@ endif
 # libpthread
 # =================================================
 
+ifneq (,$(filter m68k-amigaos ppc-warpos,$(TARGET)))
 .PHONY: libpthread
 libpthread: $(BUILD)/libpthread/_done
 
+ifeq ($(TARGET),ppc-warpos)
+# The SDK omits semaphore.h. Build the matching WarpOS library and headers
+# together, keeping Newlib's sched.h and threads.h.
+$(BUILD)/libpthread/_done: private MAKEOVERRIDES :=
+$(BUILD)/libpthread/_done: $(DOWNLOAD)/$(warpos-ports_ARCHIVE) $(BUILD)/gcc/_done $(BUILD)/ndk-include_ndk
+	rm -rf $(@D)
+	mkdir -p $(@D)
+	tar xzf $< --strip-components=1 -C $(@D)
+	$(L0)"make libpthread"$(L1) $(MAKE) -C $(@D)/pthreads CC="$(TARGET)-gcc" AR="$(TARGET_AR_FOR_BUILD)" $(L2)
+	install -m 644 $(@D)/pthreads/{pthread,semaphore}.h $(PREFIX)/$(TARGET)/newlib/include/
+	install -m 644 $(@D)/pthreads/libpthread.a $(PREFIX)/$(TARGET)/newlib/lib/
+	echo "done" >$@
+else
 $(BUILD)/libpthread/_done: $(BUILD)/libpthread/Makefile
 	@rsync -a --no-group --exclude=debug.h $(BUILD)/libpthread/*.h $(PREFIX)/$(TARGET)/include/
 	$(L0)"make libpthread"$(L1) cd $(BUILD)/libpthread && $(MAKE) -f Makefile.m68k-amigaos $(L2)
@@ -2023,6 +2050,8 @@ $(BUILD)/libpthread/Makefile: $(BUILD)/libnix/_done $(PROJECTS)/aros-stuff/pthre
 
 $(PROJECTS)/aros-stuff/pthreads/Makefile:
 	scripts/repos clone aros-stuff 4
+endif
+endif
 
 # =================================================
 # newlib

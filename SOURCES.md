@@ -29,7 +29,8 @@ These build on the Amiga Hunk backend by Leonard Norrgard, Stephan Thesing
 and Stefan “bebbo” Franke. The GCC port builds on the MorphOS Team's GCC 9
 patches and [Sebastian Bauer's WarpOS thread support](https://github.com/captain-amygdala/ppc-warpos-toolchain/blob/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/gcc/warpos-gthr.patch#L62).
 Claude Schwarz (captain-amygdala) assembled the [Linux cross-toolchain](#ppc-warpos)
-and added support for relocating the installation.
+and added support for relocating the installation. Dennis's WarpOS pthread
+port builds on Szilard Biro's pthread and semaphore implementation.
 
 ### AmigaOS 4
 
@@ -50,7 +51,7 @@ for GCC 16.2.
 |---|---|
 | Compiler and assembler/linker | [default-repos](default-repos) selects [GCC amiga16.2](https://github.com/AmigaPorts/gcc/tree/amiga16.2) and [binutils-gdb amiga-2.47](https://github.com/AmigaPorts/binutils-gdb/tree/amiga-2.47). The target changes live in those repositories. |
 | Host tools | [sfdc and fd2sfd](https://github.com/AmigaPorts/sfdc), [fd2pragma](https://github.com/AmigaPorts/fd2pragma), [FlexCat](https://github.com/AmigaPorts/flexcat) and [lha](https://github.com/AmigaPorts/lha) also come from `default-repos`. |
-| Base SDKs and clib4 | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target and extracts the needed files. |
+| Base SDKs, WarpOS pthreads and clib4 | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target and extracts the needed files. |
 | C runtimes | See [runtime sources](#runtime-sources) and the [compiler options](doc/build.md#c-runtime-selection). |
 | Additional SDKs | [sdk/](sdk/) contains the URLs, checksums, target lists and installation rules. `BUNDLED_SDKS` in the Makefile lists what each platform kit already supplies. See [SDK coverage](doc/build.md#beyond-make-all). |
 | Release sources | [Release engineering](doc/releng.md) describes the module tags. Check the installed `.manifest` for the actual module commits and the matching wrapper tag for archive and submodule pins. |
@@ -107,12 +108,19 @@ r13/DREL relocations, `__saveds` and resident programs when updating.
 
 ## ppc-warpos
 
-Use [captain-amygdala/ppc-warpos-toolchain](https://github.com/captain-amygdala/ppc-warpos-toolchain)
-on `main`. The [reference build.sh at f6d35e34](https://github.com/captain-amygdala/ppc-warpos-toolchain/blob/f6d35e340f774c8579ee95c87ee150ecc952c30f/build.sh)
-records the source versions, patch order and original toolchain dependencies.
+Start with [DvdBoon/ppc-warpos-gcc](https://github.com/DvdBoon/ppc-warpos-gcc).
+At [691fea6c](https://github.com/DvdBoon/ppc-warpos-gcc/tree/691fea6c3b6956af4ea8ad0f327f3681133a65e8),
+both GCC patches, all 12 binutils patches and `Makefile.targetlibs` match the
+copies in [captain-amygdala/ppc-warpos-toolchain](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches).
+Compare those trees before importing updates to avoid applying changes twice.
+The [reference build.sh](https://github.com/captain-amygdala/ppc-warpos-toolchain/blob/f6d35e340f774c8579ee95c87ee150ecc952c30f/build.sh)
+records patch order and adds the relocatable prefix patch.
 
 - [GCC patches](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/gcc)
   cover the GCC 9 MorphOS base, thread support, WarpOS target and relocatable prefix.
+  Skip `warpup-spec-mrelocatable.patch` for the native `ppc-warpos` driver.
+  It fixes a legacy MorphOS spec file. The WarpOS driver already defaults
+  to `-mrelocatable`.
   Compare with [GCC #364](https://github.com/AmigaPorts/gcc/pull/364). Keep the
   WarpOS driver independent of MorphOS DREL and the AmigaOS 4 ELF target.
 - [Numbered binutils patches](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/binutils)
@@ -123,6 +131,21 @@ records the source versions, patch order and original toolchain dependencies.
   `ppc-warpos-gcc.tar` inside the LHA and extract `gg/ppc-warpos`.
   Preserve the startup objects, newlib and C++ runtime. The Makefile updates
   `libgccwos.a` and `gthr-default.h` together from the GCC thread implementation.
+  Use [Makefile.targetlibs](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/Makefile.targetlibs)
+  as a reference for verifying the SDK archives. The wrapper does not rebuild
+  the GCC 9 C++ libraries. Check for `R_PPC_ADDR32` relocations and reject
+  `R_PPC_ADDR16_HA` and `R_PPC_ADDR16_LO` in the three runtime archives.
+- [DvdBoon/WarpOS_Ports at 8623fe48](https://github.com/DvdBoon/WarpOS_Ports/tree/8623fe4825f279e7de9453f1879727131c8c30e3)
+  supplies `pthreads/` through the `warpos-ports` entry in `default-archives`.
+  Update the commit and SHA-256 together. Run `make TARGET=ppc-warpos update-libpthread`
+  and then `make TARGET=ppc-warpos libpthread`. The SDK already includes
+  `libamigawos.a`. Compare it with the same repository's `libamigawos/`.
+- [DvdBoon/Newlib_WarpOS at 29a91c36](https://github.com/DvdBoon/Newlib_WarpOS/tree/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c)
+  tracks the Newlib 3.2.0 changes, libgloss, network headers and startup code.
+  Compare the SDK with `Makefile.newlib`, `Makefile.libc`, `Makefile.libgloss`
+  and `Makefile.startup`. Check that the 68k loader's `startup` section is
+  marked as code, its size is a multiple of 16 bytes and `netinclude/sys/ioctl.h`
+  declares `ioctl` with C linkage in C++.
 
 ## ppc-amigaos
 

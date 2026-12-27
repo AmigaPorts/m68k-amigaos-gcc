@@ -427,6 +427,29 @@ jobs:
           }
           EOF
             done
+            if [ "$TARGET" = ppc-warpos ]; then
+              # Hunk load-time relocations cannot represent half an address.
+              for lib in libgccwos libstdc++ libsupc++; do
+                "$TARGET-readelf" -r "$PREFIX/$TARGET/lib/$lib.a" > "$RUNNER_TEMP/$lib.relocs"
+                grep -q R_PPC_ADDR32 "$RUNNER_TEMP/$lib.relocs"
+                if grep -E 'R_PPC_ADDR16_(HA|LO)' "$RUNNER_TEMP/$lib.relocs"; then
+                  echo "Non-relocatable objects in $lib.a"
+                  exit 1
+                fi
+              done
+              "$TARGET-gcc" -O2 -D_POSIX_THREADS -woslibs -x c \
+                -o "$RUNNER_TEMP/hello-warpos" - -lpthread -lamigawos <<'EOF'
+          #include <semaphore.h>
+          #include <threads.h>
+          #include <clib/alib_protos.h>
+          int main(void) {
+            sem_t s;
+            thrd_yield();
+            return sem_init(&s, 0, 1) || sem_wait(&s) || sem_post(&s)
+              || sem_destroy(&s) || !FastRand(1);
+          }
+          EOF
+            fi
           fi
           "$TARGET-gcc" -O2 -x c -o "$RUNNER_TEMP/hello-c" - <<'EOF'
           #include <stdio.h>
