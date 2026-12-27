@@ -135,25 +135,38 @@ def pushManifest(name, sources) {
 	sh "docker manifest push --purge ${name}"
 }
 
+def targets = ['all', 'm68k-amigaos', 'ppc-amigaos', 'ppc-morphos', 'ppc-warpos']
+def command = '/jenkins[ \\t]+(' + targets.join('|') + ')\\s*'
 properties([
-	parameters([choice(name: 'TARGET', choices: ['all', 'm68k-amigaos', 'ppc-amigaos', 'ppc-morphos', 'ppc-warpos'],
+	parameters([choice(name: 'TARGET', choices: targets,
 		description: 'Build all cross images or one compiler target')]),
+	pipelineTriggers(env.CHANGE_ID ? [issueCommentTrigger(command)] : []),
 	disableConcurrentBuilds()
 ])
 
+def selected = params.TARGET ?: 'all'
 def release = env.TAG_NAME?.trim()
-if (env.CHANGE_ID || (release && !(release ==~ /v[0-9][0-9A-Za-z._-]*/))) {
-	echo 'Skipping pull request or non-release tag'
+if (env.CHANGE_ID) {
+	// Register the trigger on the initial PR run, then wait for a collaborator.
+	def comment = env.GITHUB_COMMENT ?: ''
+	if (!currentBuild.getBuildCauses('org.jenkinsci.plugins.pipeline.github.trigger.IssueCommentCause') ||
+		!(comment ==~ command)) {
+		echo 'Comment /jenkins all or /jenkins <target> on this PR to build locally'
+		return
+	}
+	selected = comment.tokenize()[1]
+	release = null
+	echo "Building ${selected} for PR #${env.CHANGE_ID} at the request of ${env.GITHUB_COMMENT_AUTHOR}"
+} else if (release && !(release ==~ /v[0-9][0-9A-Za-z._-]*/)) {
+	echo 'Skipping non-release tag'
 	return
-}
-if (!release && !currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')) {
+} else if (!release && !currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')) {
 	echo 'Use Build with Parameters to build a branch locally'
 	return
 }
 
 node('master') {
 	def labels = jobLabels(env.JOB_NAME)
-	def selected = params.TARGET ?: 'all'
 	def revision = checkout scm
 	def project = readJSON file: 'JenkinsEnv.json'
 	def suffix = release ? releaseSuffix(release, readFile('default-repos')) : "-local-${revision.GIT_COMMIT.take(12)}"

@@ -22,10 +22,27 @@ rebase it first.
 ## Docker and Jenkins
 
 Jenkins builds the four images in `JenkinsEnv.json` for amd64 and arm64.
-A branch push or pull request skips the image build. To test a branch,
+A push or PR update skips the image build. To test a branch,
 open that branch in Jenkins, choose **Build with Parameters**, and select
-`all` or one `TARGET`. Branch builds use Docker locally and skip Podman,
-registry login and publication.
+`all` or one `TARGET`. Branch and PR builds use Docker locally and skip
+Podman, registry login and publication.
+
+On a pull request in this repository, collaborators can post one of
+these commands as the entire conversation comment.
+
+```text
+/jenkins all
+/jenkins m68k-amigaos
+/jenkins ppc-amigaos
+/jenkins ppc-morphos
+/jenkins ppc-warpos
+```
+
+The first Jenkins run for the PR registers the
+[Pipeline: GitHub comment trigger](https://plugins.jenkins.io/pipeline-github/#plugin-content-issuecommenttrigger).
+Wait for it to finish before posting the command. GitHub must send issue
+comment events to Jenkins. See the Jenkins check on the PR for the result.
+The separate `/ci` command below runs GitHub Actions.
 
 A release tag such as `v16.2-rc29` selects the same module tags as the
 GitHub Actions release. Podman builds and squashes each architecture with
