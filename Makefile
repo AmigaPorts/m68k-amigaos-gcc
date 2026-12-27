@@ -545,7 +545,7 @@ help:
 	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library)"
 	echo "make m68k-amigaos-native build all and the sdks to run on AmigaOS, with this toolchain, into NATIVE_PREFIX"
 	echo "make m68k-amigaos-native-lha  package them as an .lha archive"
-	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libgcc, libdebug, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
+	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libgcc, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
 	echo "make <runtime>           newlib, libnix, ixemul, ixemul-full, clib2 or clib4, depending on TARGET (see doc/build.md)"
 	echo "make clean               remove the build folder"
 	echo "make clean-<target>      remove the target's build folder"
@@ -589,7 +589,7 @@ endif
 ifneq (,$(PPC_TARGET))
 all: min fd2pragma sfdc
 else
-all: gcc binutils $(ALL_GDB) gprof fd2pragma ira sfdc vasm libnix ixemul libgcc clib2 libdebug libpthread ndk ndk13 libnix4.library
+all: gcc binutils $(ALL_GDB) gprof fd2pragma ira sfdc vasm libnix ixemul libgcc clib2 libpthread ndk ndk13 libnix4.library
 endif
 	@echo "Creating .manifest..."
 	@$(MAKE) --no-print-directory manifest
@@ -662,7 +662,7 @@ build-target-tools: $(TARGET_BUILD_TOOLS_PREREQ)
 # clean
 # =================================================
 .PHONY: clean
-clean: clean-gcc clean-binutils clean-lha clean-fd2pragma clean-ira clean-flexcat clean-sfdc clean-vasm clean-vbcc clean-vlink clean-libnix clean-ixemul clean-clib2 clean-libdebug clean-libpthread clean-newlib clean-ndk clean-gmp clean-mpc clean-mpfr
+clean: clean-gcc clean-binutils clean-lha clean-fd2pragma clean-ira clean-flexcat clean-sfdc clean-vasm clean-vbcc clean-vlink clean-libnix clean-ixemul clean-clib2 clean-libpthread clean-newlib clean-ndk clean-gmp clean-mpc clean-mpfr
 	rm -rf $(BUILD)
 	rm -rf *.log
 	mkdir -p $(BUILD)
@@ -751,10 +751,6 @@ clean-clib4:
 	rm -rf $(BUILD)/clib4
 endif
 
-.PHONY: clean-libdebug
-clean-libdebug:
-	rm -rf $(BUILD)/libdebug
-
 .PHONY: clean-libpthread
 clean-libpthread:
 	rm -rf $(BUILD)/libpthread
@@ -814,7 +810,7 @@ update: repos-current update-gcc update-binutils update-lha update-fd2pragma upd
 ifeq ($(TARGET),ppc-amigaos)
 update: update-clib2 update-clib4
 else ifeq ($(TARGET),m68k-amigaos)
-update: update-ira update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libdebug update-libpthread update-newlib update-netinclude
+update: update-ira update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libpthread update-newlib update-netinclude
 endif
 
 # Each pulls a module checkout forward; see scripts/update-module.
@@ -886,10 +882,6 @@ endif
 .PHONY: update-libc-test
 update-libc-test: $(PROJECTS)/libc-test/Makefile
 	scripts/update-module $(PROJECTS)/libc-test
-
-.PHONY: update-libdebug
-update-libdebug: $(PROJECTS)/libdebug/configure
-	@scripts/update-module $(PROJECTS)/libdebug
 
 .PHONY: update-libpthread
 update-libpthread: $(PROJECTS)/aros-stuff/pthreads/Makefile
@@ -1905,11 +1897,14 @@ else
 # configure.ac), so its objects don't follow the headers they were compiled
 # against, nor the compiler that compiled them: a changed gthread header leaves
 # calls to functions that libgcc no longer has, and a new compiler leaves code
-# it would no longer generate.  When one of these changes, drop libstdc++'s
-# build, the default multilib's and every other multilib's under it, and
-# all-target configures and builds them again.  A new compiler drops all
-# target libraries: libgcc, libatomic and libobjc don't follow it either.
+# it would no longer generate.  Its Makefile doesn't follow configure.host
+# either, which sets configure's results for AmigaOS.  When one of these
+# changes, drop libstdc++'s build, the default multilib's and every other
+# multilib's under it, and all-target configures and builds them again.  A new
+# compiler drops all target libraries: libgcc, libatomic and libobjc don't
+# follow it either.
 LIBSTDCXX_HEADERS := $(wildcard \
+	$(PROJECTS)/gcc/libstdc++-v3/configure.host \
 	$(PROJECTS)/gcc/libgcc/gthr-amigaos.h \
 	$(PROJECTS)/gcc/gcc/config/m68k/benaphore.h \
 	$(PROJECTS)/aros-stuff/pthreads/pthread.h) \
@@ -1999,36 +1994,11 @@ $(BUILD)/clib2/_done: $(BUILD)/libnix/_done
 	@mkdir -p $(PREFIX)/$(TARGET)/clib2
 	@rsync -a --no-group --delete $(BUILD)/clib2/include $(PREFIX)/$(TARGET)/clib2
 	@rsync -a --no-group --delete $(BUILD)/clib2/lib $(PREFIX)/$(TARGET)/clib2
+	# libdebug.a works with every C runtime: also install it where they all find it
+	rsync -a --no-group --include='*/' --include=libdebug.a --exclude='*' $(BUILD)/clib2/lib $(PREFIX)/$(TARGET)
 	@echo "done" >$@
 endif
 endif
-
-# =================================================
-# libdebug
-# =================================================
-CONFIG_LIBDEBUG := --prefix=$(PREFIX) --target=$(TARGET) --host=$(TARGET)
-
-.PHONY: libdebug
-libdebug: $(BUILD)/libdebug/_done
-
-# libdebug's configure is only told CC and LD; in a hosted build its AR
-# can resolve to the build machine's, which cannot read hunk objects and
-# writes the archive without a symbol index ("archive has no index; run
-# ranlib" at link time). Index it.
-$(BUILD)/libdebug/_done: $(BUILD)/libdebug/Makefile
-	$(L0)"make libdebug"$(L1) $(MAKE) -C $(BUILD)/libdebug $(L2)
-	@install -m 644 $(BUILD)/libdebug/libdebug.a $(PREFIX)/$(TARGET)/lib/
-	@$(TARGET_RANLIB_FOR_BUILD) $(PREFIX)/$(TARGET)/lib/libdebug.a
-	@echo "done" >$@
-
-$(BUILD)/libdebug/Makefile: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/_done $(PROJECTS)/libdebug/configure $(shell find 2>/dev/null $(PROJECTS)/libdebug -not \( -path $(PROJECTS)/libdebug/.git -prune \) -type f)
-	$(if $(filter %/_libgcc_done,$?),rm -rf $(BUILD)/libdebug)
-	@mkdir -p $(BUILD)/libdebug
-	$(L0)"configure libdebug"$(L1) cd $(BUILD)/libdebug && LD=$(TARGET)-ld CC=$(TARGET)-gcc AR="$(TARGET_AR_FOR_BUILD)" RANLIB="$(TARGET_RANLIB_FOR_BUILD)" CFLAGS="$(CFLAGS_FOR_TARGET)" $(PROJECTS)/libdebug/configure $(CONFIG_LIBDEBUG) $(L2)
-
-$(PROJECTS)/libdebug/configure:
-	scripts/repos clone libdebug 4
-	touch -t 0001010000 $(PROJECTS)/libdebug/configure.ac
 
 # =================================================
 # libpthread
@@ -2314,7 +2284,6 @@ GCC_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_done,gcc)
 MIN_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_libgcc_done $(if $(PPC_TARGET),,$(BUILD)/ixemul/_done),min)
 # min includes none of these
 CLIB2_IF_MISSING = $(call if-missing,$(BUILD)/clib2/_done,clib2)
-LIBDEBUG_IF_MISSING = $(call if-missing,$(BUILD)/libdebug/_done,libdebug)
 LIBNIX4_IF_MISSING = $(call if-missing,$(BUILD)/libnix/libb/libnix4.library,libnix4.library)
 
 # SIM= runs every check under another simulator, such as a local volamos
@@ -2696,7 +2665,7 @@ $(CHECK_EXAMPLES): $(MIN_IF_MISSING) $(SIM_PREREQ)
 	  CC=$(PREFIX)/bin/$(TARGET)-gcc CXX=$(PREFIX)/bin/$(TARGET)-g++ \
 	  GDB=$(PREFIX)/bin/$(TARGET)-gdb SFDC=$(SFDC_FOR_BUILD) VOLAMOS=$(SIM_BIN)$(L2)
 
-check-examples-debugging: $(GDB_IF_MISSING) $(LIBDEBUG_IF_MISSING)
+check-examples-debugging: $(GDB_IF_MISSING) $(CLIB2_IF_MISSING)
 check-examples-networking: $(CLIB2_IF_MISSING)
 
 # libc-test, musl's testsuite: its groups of tests (math, and functional for
