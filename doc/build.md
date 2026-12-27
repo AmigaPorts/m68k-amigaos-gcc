@@ -124,7 +124,7 @@ For example, `make TARGET=ppc-morphos ndk` installs just its SDK and
 |---|---|---|
 | `ppc-amigaos` | Hyperion SDK 54.25 | `ppc-amigaos/SDK/` with the OS4 and ExecSG headers and newlib |
 | `ppc-morphos` | MorphOS SDK 20260529 | `ppc-morphos/` with the ABox headers, ixemul and libnix files |
-| `ppc-warpos` | Aminet ppc-warpos-gcc | `ppc-warpos/` with WarpOS headers, newlib, startup objects and Hunk runtime libraries |
+| `ppc-warpos` | Aminet ppc-warpos-gcc | `ppc-warpos/` with WarpOS headers, newlib and Hunk runtime libraries |
 
 Each cross build includes binutils, C, C++ and Objective-C compilers,
 `fd2pragma`, `sfdc` and `fd2sfd`. As on m68k, `all-dist` adds FlexCat
@@ -164,7 +164,13 @@ MorphOS defaults to ixemul. Use `-noixemul` for libnix. Both have
 base-relative libraries for `-mbaserel32`. The Objective-C framework
 headers are installed alongside the system headers.
 
-WarpOS uses the SDK's startup objects, libgccwos and C++ libraries.
+For WarpOS, `make TARGET=ppc-warpos update-newlib` fetches the SDK and
+[Hedeon's startup sources](../SOURCES.md#ppc-warpos). The `newlib` target
+builds `wosstart68k.o`, `startupwos.o` and `end.o` as part of the normal
+toolchain build. It builds a private 68k assembler from the same binutils
+checkout, so you can build WarpOS without installing an m68k toolchain.
+
+WarpOS uses the SDK's newlib, libgccwos and C++ libraries.
 With WarpOS threads enabled, the build updates the thread routines in
 libgccwos and the corresponding C++ header. Rebuild code that embeds
 mutexes or condition variables to pick up the corrected alignment.

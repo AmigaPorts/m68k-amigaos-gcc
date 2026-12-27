@@ -690,7 +690,7 @@ clean-libgcc:
 
 .PHONY: clean-binutils
 clean-binutils:
-	rm -rf $(BUILD)/binutils
+	rm -rf $(BUILD)/binutils $(BUILD_TOOLS)/m68k-gas
 
 .PHONY: clean-gprof
 clean-gprof:
@@ -810,7 +810,7 @@ update: repos-current update-gcc update-binutils update-lha update-fd2pragma upd
 ifeq ($(TARGET),ppc-amigaos)
 update: update-clib2 update-clib4
 else ifeq ($(TARGET),ppc-warpos)
-update: update-libpthread
+update: update-libpthread update-newlib
 else ifeq ($(TARGET),m68k-amigaos)
 update: update-ira update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libpthread update-newlib update-netinclude
 endif
@@ -886,6 +886,9 @@ update-libc-test: $(PROJECTS)/libc-test/Makefile
 	scripts/update-module $(PROJECTS)/libc-test
 
 ifeq ($(TARGET),ppc-warpos)
+.PHONY: update-newlib
+update-newlib: $(DOWNLOAD)/$(warpos-newlib_ARCHIVE)
+
 .PHONY: update-libpthread
 update-libpthread: $(DOWNLOAD)/$(warpos-ports_ARCHIVE)
 else ifeq ($(TARGET),m68k-amigaos)
@@ -1618,7 +1621,7 @@ $(BUILD)/vbcc_target_m68k-amigaos/_unpacked: $(DOWNLOAD)/vbcc_target_m68k-amigao
 # =================================================
 
 ifneq (,$(PPC_TARGET))
-# Each PPC SDK supplies its own system headers, C libraries and startup files.
+# Each PPC SDK supplies its own system headers and C libraries.
 # Only install the target files, leaving the tools in bin/ to our builds.
 ifeq ($(TARGET),ppc-morphos)
   SDK_RUNTIMES := ixemul libnix
@@ -1650,7 +1653,7 @@ else ifeq ($(TARGET),ppc-warpos)
 	$(L0)"unpack $(TARGET) sdk"$(L1) cd $(BUILD)/ndk-include && \
 	  $(LHA_FOR_BUILD) xf $< ppc-warpos-gcc.tar && \
 	  tar xf ppc-warpos-gcc.tar gg/ppc-warpos && \
-	  rsync -a --no-group gg/ppc-warpos/ $(PREFIX)/$(TARGET)/ $(L2)
+	  rsync -a --no-group --exclude=/lib/{wosstart68k,startupwos,end}.o gg/ppc-warpos/ $(PREFIX)/$(TARGET)/ $(L2)
 else
 	$(L0)"unpack $(TARGET) sdk"$(L1) cd $(BUILD)/ndk-include && \
 	  $(LHA_FOR_BUILD) xf $< SDK_Install/{base,execsg_sdk-54.32,newlib-53.87,MUI-5.0}.lha && \
@@ -1887,6 +1890,7 @@ ifneq (,$(PPC_TARGET))
 # WarpOS links against the SDK's libgccwos and C++ runtime.
 ifeq ($(TARGET),ppc-warpos)
   GCC_TARGET_LIBS := libobjc
+  GCC_TARGET_PREREQ += $(BUILD)/newlib/_done
   GCC_TARGET_PREREQ += $(wildcard $(PROJECTS)/gcc/libgcc/config/rs6000/gthr-warpos.[ch])
 else
   GCC_TARGET_LIBS := libgcc libatomic libstdc++-v3 libobjc
@@ -2056,7 +2060,37 @@ endif
 # =================================================
 # newlib
 # =================================================
-ifeq ($(TARGET),m68k-amigaos)
+ifeq ($(TARGET),ppc-warpos)
+# AmigaDOS enters a 68k Hunk before RunPPC transfers control to Newlib.
+# Only the assembler needs a 68k target. Keep it private to the build.
+$(BUILD_TOOLS)/m68k-gas/_done: private MAKEOVERRIDES :=
+$(BUILD_TOOLS)/m68k-gas/_done: $(BUILD)/binutils/_done
+	mkdir -p $(@D)
+	$(L0)"configure m68k gas"$(L1) cd $(@D) && CC="$(BUILD_CC)" CXX="$(BUILD_CXX)" \
+	  CFLAGS="$(BUILD_CFLAGS)" CXXFLAGS="$(BUILD_CXXFLAGS)" LDFLAGS="$(BUILD_LDFLAGS)" \
+	  $(PROJECTS)/binutils/configure --target=m68k-amigaos --disable-werror --disable-nls \
+	  --disable-gdb --disable-sim --disable-plugins --without-msgpack $(L2)
+	$(L0)"make m68k gas"$(L1) $(MAKE) -C $(@D) all-gas $(L2)
+	touch $@
+
+newlib: $(BUILD)/newlib/_done
+
+$(BUILD)/newlib/_done: $(DOWNLOAD)/$(warpos-newlib_ARCHIVE) $(BUILD_TOOLS)/m68k-gas/_done $(BUILD)/gcc/_done $(BUILD)/ndk-include_ndk
+	rm -rf $(@D)
+	mkdir -p $(@D)
+	tar xzf $< --strip-components=1 -C $(@D)
+	$(TARGET)-gcc -E -P $(@D)/startup/wosstart68k.S -o $(@D)/wosstart68k.s
+	cd $(@D) && $(BUILD_TOOLS)/m68k-gas/gas/as-new -m68000 -o loader.o wosstart68k.s
+	# ld places the section named startup first. GAS marks it as data by default.
+	cd $(@D) && $(TARGET)-objcopy --set-section-flags startup=contents,alloc,load,readonly,code \
+	  --remove-section=.text --strip-symbol=start loader.o wosstart68k.o
+	# A size that isn't a multiple of 16 loses the loader's HUNK_RELOC32 records.
+	$(TARGET)-objdump -h $(@D)/wosstart68k.o | awk '$$2 == "startup" && $$3 ~ /0$$/ { getline; ok = /RELOC.*CODE/ } END { exit !ok }'
+	$(TARGET)-gcc -O2 -mrelocatable -c $(@D)/startup/startupwos.c -o $(@D)/startupwos.o
+	$(TARGET)-gcc -O2 -mrelocatable -c $(@D)/startup/end.S -o $(@D)/end.o
+	install -m 644 $(@D)/{wosstart68k,startupwos,end}.o $(PREFIX)/$(TARGET)/lib/
+	echo "done" >$@
+else ifeq ($(TARGET),m68k-amigaos)
 # The only C++ in newlib, its AmigaOS malloc, must not need the C++ runtime,
 # in hosted builds too.
 NEWLIB_CFLAGS ?= $(CFLAGS_FOR_TARGET)

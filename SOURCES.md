@@ -169,7 +169,8 @@ records patch order and adds the relocatable prefix patch.
 - [Aminet ppc-warpos-gcc](https://aminet.net/package/dev/gcc/ppc-warpos-gcc)
   supplies the SDK through the `ppc-warpos` archive entry. Inspect
   `ppc-warpos-gcc.tar` inside the LHA and extract `gg/ppc-warpos`.
-  Preserve the startup objects, newlib and C++ runtime. The Makefile updates
+  Keep newlib and the C++ runtime. Skip the SDK's three startup objects.
+  The Makefile updates
   `libgccwos.a` and `gthr-default.h` together from the GCC thread implementation.
   Use [Makefile.targetlibs](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/Makefile.targetlibs)
   as a reference for verifying the SDK archives. The wrapper does not rebuild
@@ -180,11 +181,16 @@ records patch order and adds the relocatable prefix patch.
   Update the commit and SHA-256 together. Run `make TARGET=ppc-warpos update-libpthread`
   and then `make TARGET=ppc-warpos libpthread`. The SDK already includes
   `libamigawos.a`. Compare it with the same repository's `libamigawos/`.
-- [DvdBoon/Newlib_WarpOS at 29a91c36](https://github.com/DvdBoon/Newlib_WarpOS/tree/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c)
-  tracks the Newlib 3.2.0 changes, libgloss, network headers and startup code.
-  Compare the SDK with `Makefile.newlib`, `Makefile.libc`, `Makefile.libgloss`
-  and `Makefile.startup`. Check that the 68k loader's `startup` section is
-  marked as code, its size is a multiple of 16 bytes and `netinclude/sys/ioctl.h`
+- [Dennis van der Boon (Hedeon)](https://github.com/DvdBoon) supplies the
+  [startup sources](https://github.com/DvdBoon/Newlib_WarpOS/tree/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c/startup).
+  Update the `warpos-newlib` commit and SHA-256 in `default-archives` together.
+  Compare the build flags and checks with [Makefile.startup](https://github.com/DvdBoon/Newlib_WarpOS/blob/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c/Makefile.startup).
+  Run `make TARGET=ppc-warpos update-newlib` and `make TARGET=ppc-warpos newlib`.
+  The 68k loader (`wosstart68k.o`) needs a `startup` code section whose size
+  is a multiple of 16 bytes. Build `startupwos.o` and `end.o` with the WarpOS
+  compiler and `-mrelocatable`.
+  For SDK updates compare Newlib 3.2.0 and libgloss with `Makefile.newlib`,
+  `Makefile.libc` and `Makefile.libgloss`. Check that `netinclude/sys/ioctl.h`
   declares `ioctl` with C linkage in C++.
 
 ## ppc-amigaos
