@@ -9,6 +9,7 @@ This is the AmigaPorts continuation of bebbo's amiga-gcc; fixes flow both ways.
 Select `TARGET=m68k-amigaos`, `TARGET=ppc-amigaos`, `TARGET=ppc-morphos`
 or `TARGET=ppc-warpos` when [building the toolchain](doc/build.md).
 Each target uses its own installation prefix and SDK.
+See [PowerPC target sources](SOURCES.md) for upstream patches, SDKs and update instructions.
 
 Currently, these tools are bundled; some are built only on request (see [Beyond `make all`](doc/build.md#beyond-make-all)):
 

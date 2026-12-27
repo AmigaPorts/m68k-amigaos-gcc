@@ -1,0 +1,174 @@
+# PowerPC target sources
+
+Use this file to find upstream changes for `ppc-amigaos`, `ppc-morphos` and
+`ppc-warpos`. The snapshots below are comparison points for the initial ports
+in [AmigaPorts/m68k-amigaos-gcc#548](https://github.com/AmigaPorts/m68k-amigaos-gcc/pull/548).
+Follow the project links for newer versions. Update the comparison point when
+you port a new revision and record any changes you deliberately skipped.
+
+## Where the build gets its inputs
+
+| Input | Where to look |
+|---|---|
+| Compiler and assembler/linker | [default-repos](default-repos) selects [GCC amiga16.2](https://github.com/AmigaPorts/gcc/tree/amiga16.2) and [binutils-gdb amiga-2.47](https://github.com/AmigaPorts/binutils-gdb/tree/amiga-2.47). The target changes live in those repositories. |
+| Host tools | [sfdc and fd2sfd](https://github.com/AmigaPorts/sfdc), [fd2pragma](https://github.com/AmigaPorts/fd2pragma), [FlexCat](https://github.com/AmigaPorts/flexcat) and [lha](https://github.com/AmigaPorts/lha) also come from `default-repos`. |
+| Base SDKs and AmigaOS 4 C libraries | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target and extracts the needed files. |
+| Additional SDKs | [sdk/](sdk/) contains the URLs, checksums, target lists and installation rules. `BUNDLED_SDKS` in the Makefile lists what each platform kit already supplies. See [SDK coverage](doc/build.md#beyond-make-all). |
+| Release sources | [Release engineering](doc/releng.md) describes the module tags. Check the installed `.manifest` for the actual module commits and the matching wrapper tag for archive and submodule pins. |
+
+For an existing build, run `scripts/repos list` to see the selected refs.
+The first make copies `default-repos` to `.repos`. Later changes to the
+defaults leave local overrides intact. See [version management](doc/branches.md).
+
+## ppc-morphos
+
+Compare the three packages under [NetBSD pkgsrc cross](https://github.com/NetBSD/pkgsrc/tree/trunk/cross).
+Read each package's `Makefile` and `distinfo`. The main diffs are in `files/`.
+Check the order and strip levels in `pre-patch`, the separate `patches/`
+directory and any `post-patch` changes.
+
+For example, list the most recent changes to the GCC package without
+cloning the entire pkgsrc tree. Substitute the corresponding directory
+for binutils or the SDK.
+
+```sh
+gh api 'repos/NetBSD/pkgsrc/commits?sha=trunk&path=cross/ppc-morphos-gcc&per_page=10' \
+    --jq '.[] | [.sha, .commit.committer.date, .commit.message] | @tsv'
+```
+
+| Upstream package | Comparison point | AmigaPorts implementation |
+|---|---|---|
+| [ppc-morphos-gcc](https://github.com/NetBSD/pkgsrc/tree/trunk/cross/ppc-morphos-gcc) | [GCC 15.2.0, 97f4f3b9](https://github.com/NetBSD/pkgsrc/tree/97f4f3b911849f10b8e80de1f968d3b666ec7bfd/cross/ppc-morphos-gcc), starting with `files/gcc-15-morphos.diff` | [GCC #365](https://github.com/AmigaPorts/gcc/pull/365) |
+| [ppc-morphos-binutils](https://github.com/NetBSD/pkgsrc/tree/trunk/cross/ppc-morphos-binutils) | [binutils 2.45.1, 9e670519](https://github.com/NetBSD/pkgsrc/tree/9e670519952ac8b58a60cbe611f540cda727b7c8/cross/ppc-morphos-binutils), starting with `files/binutils-2.45.1-morphos.diff` | [binutils #96](https://github.com/AmigaPorts/binutils-gdb/pull/96) |
+| [ppc-morphos-sdk](https://github.com/NetBSD/pkgsrc/tree/trunk/cross/ppc-morphos-sdk) | [SDK 20260529, 31d219ee](https://github.com/NetBSD/pkgsrc/tree/31d219ee21c0698b9d7e26eca7fac8076f5af6f3/cross/ppc-morphos-sdk) | `ppc-morphos` in `default-archives` and the Makefile's `ndk-include_ndk` rule |
+
+The MorphOS Team publishes [SDK downloads](https://www.morphos-team.net/downloads)
+and [SDK sources](https://www.morphos-team.net/sources) separately. The build
+unpacks `morphossdk/sdk.pack` from the SDK archive. Check the `Development/gg`
+and `Development/Frameworks` paths, SDK ID, ixemul and libnix multilibs,
+r13/DREL relocations, `__saveds` and resident programs when updating.
+
+## ppc-warpos
+
+Use [captain-amygdala/ppc-warpos-toolchain](https://github.com/captain-amygdala/ppc-warpos-toolchain)
+on `main`. The [reference build.sh at f6d35e34](https://github.com/captain-amygdala/ppc-warpos-toolchain/blob/f6d35e340f774c8579ee95c87ee150ecc952c30f/build.sh)
+records the source versions, patch order and original toolchain dependencies.
+
+- [GCC patches](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/gcc)
+  cover the GCC 9 MorphOS base, thread support, WarpOS target and relocatable prefix.
+  Compare with [GCC #364](https://github.com/AmigaPorts/gcc/pull/364). Keep the
+  WarpOS driver independent of MorphOS DREL and the AmigaOS 4 ELF target.
+- [Numbered binutils patches](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/binutils)
+  cover ELF input and Hunk output. Compare with [binutils #95](https://github.com/AmigaPorts/binutils-gdb/pull/95)
+  and link the [upstream C and C++ examples](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/main/tests).
+- [Aminet ppc-warpos-gcc](https://aminet.net/package/dev/gcc/ppc-warpos-gcc)
+  supplies the SDK through the `ppc-warpos` archive entry. Inspect
+  `ppc-warpos-gcc.tar` inside the LHA and extract `gg/ppc-warpos`.
+  Preserve the startup objects, newlib and C++ runtime. The Makefile updates
+  `libgccwos.a` and `gthr-default.h` together from the GCC thread implementation.
+
+## ppc-amigaos
+
+AmigaOS 4 already had a GCC backend and binutils emulation. Compare individual
+changes against the existing implementation before importing older patches.
+
+- [AmigaPorts/ppc-amigaos-gcc](https://github.com/AmigaPorts/ppc-amigaos-gcc)
+  has [GCC 11 patches](https://github.com/AmigaPorts/ppc-amigaos-gcc/tree/d5dde77aa6a03991cb83792aef778e0f9468f751/gcc/11/patches)
+  and [binutils 2.40](https://github.com/AmigaPorts/ppc-amigaos-gcc/tree/d5dde77aa6a03991cb83792aef778e0f9468f751/binutils/2.40).
+  GCC patch 0041 is the source of the newlib `std::strtold` change in
+  [GCC #366](https://github.com/AmigaPorts/gcc/pull/366).
+- [AmigaLabs/adtools](https://github.com/AmigaLabs/adtools/tree/master)
+  provides [GCC and binutils patch series](https://github.com/AmigaLabs/adtools/tree/4551c9fb986f05decb37312641c96a9f0d240f4b)
+  and [tests](https://github.com/AmigaLabs/adtools/tree/master/tests) for linear
+  varargs, r2/BREL, dynamic linking, threading and C++ exceptions.
+- [Hyperion's SDK downloads](https://www.hyperion-entertainment.com/index.php/downloads?parent=30&view=files)
+  include [SDK 54.25](https://www.hyperion-entertainment.com/index.php/downloads?file=137&view=details).
+  Check the nested `SDK_Install` archives for base, ExecSG, newlib and MUI
+  when changing the `ppc-amigaos` entry.
+- The separate `os4-clib2` and `os4-clib4` entries pin
+  [sodero/clib2](https://github.com/sodero/clib2) and
+  [AmigaLabs/clib4](https://github.com/AmigaLabs/clib4) by commit. Use
+  `update-clib2` and `update-clib4` with `TARGET=ppc-amigaos`. The
+  `clib2` Git module in `default-repos` is for m68k.
+
+## SDK add-ons and generated headers
+
+The linked recipes contain the exact fetch URLs. Check the `Targets:` sections
+before changing shared recipes.
+
+| Targets using the recipe | Source and local recipe |
+|---|---|
+| All three | [AmigaPorts/SDI](https://github.com/AmigaPorts/SDI) in [sdi.sdk](sdk/sdi.sdk) |
+| AmigaOS 4 and MorphOS | [libcodesets releases](https://github.com/jens-maus/libcodesets/releases) in [codesets.sdk](sdk/codesets.sdk) |
+| AmigaOS 4 | [AmiSSL releases](https://github.com/jens-maus/amissl/releases) in [amissl.sdk](sdk/amissl.sdk), Aminet [Render](sdk/render.sdk) and [GuiGFX](sdk/guigfx.sdk) |
+| WarpOS | [MUI developer releases](https://github.com/amiga-mui/muidev/releases) in [mui.sdk](sdk/mui.sdk) for type and class headers |
+| MorphOS and WarpOS | Aminet MUI classes [BetterString](sdk/mcc_betterstring.sdk), [Guigfx](sdk/mcc_guigfx.sdk), [NList](sdk/mcc_nlist.sdk), [TextEditor](sdk/mcc_texteditor.sdk) and [TheBar](sdk/mcc_thebar.sdk) |
+
+Follow [scripts/sdk-install](scripts/sdk-install) and [SFDC #28](https://github.com/AmigaPorts/sfdc/pull/28).
+Use `fd2sfd` for FD files with C prototypes, then `clib` and `sfdc` for
+generated bindings. Copy only files the generator cannot produce. Fix bad
+inputs under `patches/<sdk>/` and apply the patch in the recipe before
+generation, as in [AmiSSL](patches/amissl/), [Render](patches/render/) and
+[GuiGFX](patches/guigfx/).
+
+## Docker and CMake
+
+- [AmigaPorts/docker-base](https://github.com/AmigaPorts/docker-base)
+  supplies `amigadev/docker-base:latest` for both stages.
+- [docker-amiga-gcc at ff8e1fdf](https://github.com/AmigaPorts/docker-amiga-gcc/tree/ff8e1fdfee17953974c4922d817933fb2451cac4)
+  supplied the packaging stage of [Dockerfile](Dockerfile), [imagefiles/](imagefiles/),
+  the original [platforms/](platforms/) scripts, the CMake submodule and
+  the Podman workflow. Preserve the local `build-env` stage and the
+  [Jenkins release rules](doc/ci.md#docker-and-jenkins) when comparing updates.
+- [AmigaCMakeCrossToolchains](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains)
+  is pinned by the Git submodule at `dependencies/toolchains`.
+  Run `git submodule update --init --recursive dependencies/toolchains`.
+  [CMake #32](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains/pull/32)
+  added the WarpOS toolchain and module directory.
+- All three images build [zlib](https://github.com/madler/zlib) from Git.
+  [AmigaOS 4 prep](platforms/ppc-amigaos/prep.sh) also fetches MiniGL from
+  OS4Depot, [SDL 1.2](https://github.com/AmigaPorts/SDL-1.2/releases) and
+  [SDL2](https://github.com/AmigaPorts/SDL/releases).
+  [MorphOS prep](platforms/ppc-morphos/prep.sh) fetches PowerSDL from Aminet.
+  [WarpOS prep](platforms/ppc-warpos/prep.sh) installs zlib under `/opt/ppc-warpos/usr`.
+  Check the separate AmiSSL and codesets downloads in the prep scripts when
+  refreshing the SDK recipes. Compare the headers in the final image too.
+
+## Refreshing a target
+
+### Example request for a maintainer or coding agent
+
+> Read SOURCES.md and refresh `ppc-morphos`. Compare each recorded pkgsrc
+> directory with today's trunk. List the changed patches and which fixes
+> AmigaPorts already has. Port the missing changes to the branches in
+> default-repos, preserving the other targets. Check for a newer SDK and
+> update its archive entry and extraction rules if needed. Record the new
+> upstream revisions, checksums, test results and any untested hardware.
+
+### Update and verification steps
+
+1. Check the working tree and `.repos` for local overrides. Use a fresh
+   checkout and prefix when testing a different SDK. Keep changes to GCC,
+   binutils and SFDC in their respective repositories. Preserve authorship
+   and check [third-party notices](COPYING-THIRD-PARTY.md).
+2. Inspect new archive contents and verify the source and SHA-256 before
+   changing the filename, URL and hash in `default-archives` or `sdk/*.sdk`.
+   [scripts/sdk-download](scripts/sdk-download) verifies downloads.
+3. Build one target at a time because `projects/` is shared. In a clean
+   checkout with the desired module refs, run the following for each target.
+
+   ```sh
+   target=ppc-morphos
+   make TARGET="$target" update
+   make -j4 TARGET="$target" PREFIX="$HOME/$target-gcc" all-dist
+   make TARGET="$target" package check-binutils
+   if [ "$target" = ppc-amigaos ]; then
+       make TARGET="$target" check-sfdc
+   fi
+   ```
+
+4. Follow [toolchain.yml](.github/workflows/toolchain.yml) to link C, C++17
+   and Objective-C probes from the unpacked package. Verify the SDK headers,
+   libraries and developer tools. For shared code, repeat for the other
+   targets including `m68k-amigaos`. Distinguish link tests from execution
+   on hardware or under emulation.
