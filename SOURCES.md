@@ -106,11 +106,17 @@ defaults leave local overrides intact. See [version management](doc/branches.md)
   previously used for AmigaOS 4. Update the module once with `update-clib2`.
   Test both `library/GNUmakefile.68k` and `library/GNUmakefile.os4` through
   the wrapper's `clib2` target before tagging a release.
-- The m68k [newlib port](https://github.com/AmigaPorts/newlib-cygwin/tree/amiga)
-  uses m68k registers in its startup and locking code. AmigaOS 4 uses the
-  SDK's `newlib.library` interface. WarpOS links static newlib with a 68k
-  loader and PPC startup code. See [Newlib_WarpOS](https://github.com/DvdBoon/Newlib_WarpOS/tree/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c)
-  for the WarpOS sources when comparing SDK updates.
+- Classic AmigaOS and WarpOS build static Newlib from
+  [AmigaPorts/newlib-cygwin](https://github.com/AmigaPorts/newlib-cygwin/tree/amiga).
+  Compare [the WarpOS port](https://github.com/AmigaPorts/newlib-cygwin/pull/93)
+  and [the optional classic shared library](https://github.com/AmigaPorts/newlib-cygwin/pull/94).
+  The classic library exports a subset of stateless functions via Exec vectors.
+- The AmigaOS 4 SDK's `newlib/lib/libc.a` contains import stubs for
+  [the system newlib.library](https://wiki.amigaos.net/wiki/Newlib_Library).
+  Its PowerPC interface is separate from the classic library. Check a
+  `-mcrt=newlib` link map for the SDK archive and the linked executable
+  for `INewlib` when refreshing the SDK. The SDK supplies no implementation
+  sources for that library.
 - The m68k [ixemul](https://github.com/AmigaPorts/ixemul) and
   [libnix](https://github.com/AmigaPorts/libnix) modules use the classic ABI.
   Keep the MorphOS versions together with their ABox startup objects and
@@ -169,13 +175,13 @@ records patch order and adds the relocatable prefix patch.
 - [Aminet ppc-warpos-gcc](https://aminet.net/package/dev/gcc/ppc-warpos-gcc)
   supplies the SDK through the `ppc-warpos` archive entry. Inspect
   `ppc-warpos-gcc.tar` inside the LHA and extract `gg/ppc-warpos`.
-  Keep newlib and the C++ runtime. Skip the SDK's three startup objects.
-  The Makefile updates
-  `libgccwos.a` and `gthr-default.h` together from the GCC thread implementation.
-  Use [Makefile.targetlibs](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/Makefile.targetlibs)
-  as a reference for verifying the SDK archives. The wrapper does not rebuild
-  the GCC 9 C++ libraries. Check for `R_PPC_ADDR32` relocations and reject
-  `R_PPC_ADDR16_HA` and `R_PPC_ADDR16_LO` in the three runtime archives.
+  Skip the SDK's three startup objects, C++ headers and archives, libc,
+  libgloss and libm. Keep `libgccwos.a` and update its thread object from
+  the selected GCC. Build libstdc++ and libsupc++ from the same GCC.
+  Compare [the GCC include paths](https://github.com/AmigaPorts/gcc/pull/369)
+  and [Makefile.targetlibs](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/Makefile.targetlibs).
+  Check for `R_PPC_ADDR32` relocations and reject
+  `R_PPC_ADDR16_HA` and `R_PPC_ADDR16_LO` in the runtime archives.
 - [DvdBoon/WarpOS_Ports at 8623fe48](https://github.com/DvdBoon/WarpOS_Ports/tree/8623fe4825f279e7de9453f1879727131c8c30e3)
   supplies `pthreads/` through the `warpos-ports` entry in `default-archives`.
   Update the commit and SHA-256 together. Run `make TARGET=ppc-warpos update-libpthread`
@@ -183,13 +189,15 @@ records patch order and adds the relocatable prefix patch.
   `libamigawos.a`. Compare it with the same repository's `libamigawos/`.
 - [Dennis van der Boon (Hedeon)](https://github.com/DvdBoon) supplies the
   [startup sources](https://github.com/DvdBoon/Newlib_WarpOS/tree/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c/startup).
-  Update the `warpos-newlib` commit and SHA-256 in `default-archives` together.
+  Port changes from `startup/`, `libgloss/` and the target headers into
+  `newlib/libc/sys/warpos/` in AmigaPorts/newlib-cygwin. Review changes
+  to generic Newlib separately, especially stdio, environment and locking.
   Compare the build flags and checks with [Makefile.startup](https://github.com/DvdBoon/Newlib_WarpOS/blob/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c/Makefile.startup).
   Run `make TARGET=ppc-warpos update-newlib` and `make TARGET=ppc-warpos newlib`.
   The 68k loader (`wosstart68k.o`) needs a `startup` code section whose size
   is a multiple of 16 bytes. Build `startupwos.o` and `end.o` with the WarpOS
   compiler and `-mrelocatable`.
-  For SDK updates compare Newlib 3.2.0 and libgloss with `Makefile.newlib`,
+  For updates compare the upstream Newlib 3.2 port and libgloss with `Makefile.newlib`,
   `Makefile.libc` and `Makefile.libgloss`. Check that `netinclude/sys/ioctl.h`
   declares `ioctl` with C linkage in C++.
 

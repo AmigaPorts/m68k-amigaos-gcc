@@ -427,10 +427,20 @@ jobs:
           }
           EOF
             done
+            if [ "$TARGET" = m68k-amigaos ]; then
+              "$TARGET-gcc" -mcrt=newlib -Os -fno-builtin -x c - -lnewlib -o "$RUNNER_TEMP/shared" <<'EOF'
+          #include <string.h>
+          int main(void) { return strcmp("Amiga", "WarpOS") >= 0; }
+          EOF
+              "$PREFIX/bin/volamos" --sanitize --libs-dir "$PREFIX/$TARGET" "$RUNNER_TEMP/shared"
+            fi
             if [ "$TARGET" = ppc-warpos ]; then
               # Hunk load-time relocations cannot represent half an address.
-              for lib in startupwos.o libgccwos.a libstdc++.a libsupc++.a; do
-                "$TARGET-readelf" -r "$PREFIX/$TARGET/lib/$lib" > "$RUNNER_TEMP/$lib.relocs"
+              for file in "$PREFIX/$TARGET/lib/"{startupwos.o,libgccwos.a} \
+                "$PREFIX/$TARGET/newlib/lib/"{libcwos.a,libglosswos.a,libm.a,libpthread.a} \
+                "$("$TARGET-g++" -print-file-name=libstdc++.a)" "$("$TARGET-g++" -print-file-name=libsupc++.a)"; do
+                lib=${file##*/}
+                "$TARGET-readelf" -r "$file" > "$RUNNER_TEMP/$lib.relocs"
                 grep -q R_PPC_ADDR32 "$RUNNER_TEMP/$lib.relocs"
                 if grep -E 'R_PPC_ADDR16_(HA|LO)' "$RUNNER_TEMP/$lib.relocs"; then
                   echo "Non-relocatable objects in $lib"
@@ -445,9 +455,17 @@ jobs:
                 -o "$RUNNER_TEMP/hello-warpos" - -lpthread -lamigawos <<'EOF'
           #include <semaphore.h>
           #include <threads.h>
+          #include <newlib.h>
+          #include <regex.h>
+          #include <time.h>
           #include <clib/alib_protos.h>
+          _Static_assert(__NEWLIB__ >= 4, "Old WarpOS SDK headers");
           int main(void) {
             sem_t s;
+            regex_t re;
+            if (regcomp(&re, "[a-z]+", REG_EXTENDED)) return 1;
+            regfree(&re);
+            tzset();
             thrd_yield();
             return sem_init(&s, 0, 1) || sem_wait(&s) || sem_post(&s)
               || sem_destroy(&s) || !FastRand(1);
@@ -459,14 +477,35 @@ jobs:
           #include <stdio.h>
           int main(void) { return puts("Hello") < 0; }
           EOF
-          "$TARGET-g++" -std=c++17 -O2 -x c++ -o "$RUNNER_TEMP/hello-cxx" - <<'EOF'
+          "$TARGET-g++" -std=c++17 -O2 -x c++ -Wl,-Map,"$RUNNER_TEMP/cxx.map" -o "$RUNNER_TEMP/hello-cxx" - <<'EOF'
           #include <iostream>
           #include <string>
+          static_assert(_GLIBCXX_RELEASE == __GNUC__, "C++ headers and compiler must match");
           #if defined(__WARPOS__) && defined(__GTHREADS)
           #include <mutex>
           static_assert(alignof(__gthread_mutex_t) >= alignof(void *));
           #endif
           int main() { std::cout << std::string("Hello") << std::endl; }
+          EOF
+          # The SDK's library search path can shadow the compiler's own archive.
+          gcc_version=$("$TARGET-g++" -dumpversion)
+          grep -Fq "/lib/gcc/$TARGET/$gcc_version/libstdc++.a(" "$RUNNER_TEMP/cxx.map"
+          "$TARGET-g++" -std=c++23 -O2 -x c++ -o "$RUNNER_TEMP/hello-cxx23" - <<'EOF'
+          #include <expected>
+          #include <span>
+          #ifdef __WARPOS__
+          #include <filesystem>
+          #include <format>
+          #endif
+          int main() {
+            int data[] = {1, 2, 3};
+            std::expected<int, int> value{std::span(data).back()};
+          #ifdef __WARPOS__
+            return !std::filesystem::exists(std::format("RAM:{}", value.value()));
+          #else
+            return value.value() != 3;
+          #endif
+          }
           EOF
           if [ "$TARGET" = ppc-morphos ]; then
             "$TARGET-g++" -noixemul -mbaserel32 -O2 -x c++ -o "$RUNNER_TEMP/hello-libnix" - <<'EOF'

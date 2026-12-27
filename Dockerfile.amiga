@@ -31,7 +31,7 @@ RUN test "$("${BOOTSTRAP_PREFIX}/bin/${TARGET}-gcc" -dumpmachine)" = "${HOST}" &
     echo "GCC_BRANCH:      ${GCC_BRANCH}" && \
     make branch mod=binutils branch=${BINUTILS_BRANCH} && \
     make branch mod=gcc branch=${GCC_BRANCH} && \
-    if [ "${TARGET}" = m68k-amigaos ]; then \
+    if [ "${TARGET}" = m68k-amigaos ] || [ "${TARGET}" = ppc-warpos ]; then \
         make branch mod=newlib-cygwin branch=${NEWLIB_BRANCH}; \
     fi && \
     make update && \
