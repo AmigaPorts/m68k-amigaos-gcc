@@ -3192,7 +3192,7 @@ endif
 	@touch $@
 
 $(BUILD)/$(zlib_DIR)/libz.a: $(BUILD)/$(zlib_DIR)/Makefile
-	+$(call MULTIMAKE,$(zlib_DIR),libz.a,AR=$(TARGET)-ar,ARFLAGS=rc)
+	+$(call MULTIMAKE,$(zlib_DIR),libz.a,AR=$(TARGET)-ar,ARFLAGS=rc,RANLIB=$(TARGET)-ranlib)
 	@touch $@
 
 # On m68k zlib and libpng are built against libnix, but every C runtime links
