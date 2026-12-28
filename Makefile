@@ -941,6 +941,13 @@ ifneq ($(TARGET),ppc-warpos)
 	  $(CHECK_CC) $(if $(filter m68k-amigaos,$(TARGET)),-m68040 -mhard-float -mcrt=nix20 -I"$(CHECK_PREFIX)/usr/include" -L"$(CHECK_PREFIX)/usr/lib") \
 	    -x c - -lSDL -o "$(CHECK_DIR)/hello-sdl"
 endif
+ifeq ($(TARGET),ppc-morphos)
+	# libnix rejects the old PowerSDL startup objects without an SDK identifier.
+	@set -e; for model in '' -mresident32; do \
+	  printf '%s\n' '#include <SDL/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
+	    $(CHECK_CC) -noixemul $$model -x c - -lSDL -o "$(CHECK_DIR)/hello-sdl-libnix$$model"; \
+	done
+endif
 ifeq ($(TARGET),ppc-amigaos)
 	@printf '%s\n' '#include <SDL2/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
 	  $(CHECK_CC) -x c - -lSDL2 -o "$(CHECK_DIR)/hello-sdl2"
@@ -2444,9 +2451,33 @@ endif
 .PHONY: all-sdk $(SDKS) $(addprefix sdk-,$(BUNDLED_SDKS))
 all-sdk: $(SDKS) $(addprefix sdk-,$(BUNDLED_SDKS))
 
+define install-sdk
+	$(L0)"sdk $(1)"$(L1) BUILD="$(BUILD)" HOST_RUNNER="$(HOST_RUNNER)" EXEEXT="$(EXEEXT)" TARGET_CC_FOR_BUILD="$(TARGET_CC_FOR_BUILD)" TARGET_AR_FOR_BUILD="$(TARGET_AR_FOR_BUILD)" FD2SFD_FOR_BUILD="$(FD2SFD_FOR_BUILD)" SFDC_FOR_BUILD="$(SFDC_FOR_BUILD)" LHA_FOR_BUILD="$(LHA_FOR_BUILD)" $(CURDIR)/scripts/sdk-install $(1) $(PREFIX) $(L2)
+endef
+
 # a static pattern rule: make skips the implicit rule search for phony targets
-$(SDKS): sdk-%: sdk/%.sdk $(SDK_PREREQ) | $(LHA_PREREQ)
-	$(L0)"sdk $*"$(L1) BUILD="$(BUILD)" HOST_RUNNER="$(HOST_RUNNER)" EXEEXT="$(EXEEXT)" TARGET_CC_FOR_BUILD="$(TARGET_CC_FOR_BUILD)" TARGET_AR_FOR_BUILD="$(TARGET_AR_FOR_BUILD)" FD2SFD_FOR_BUILD="$(FD2SFD_FOR_BUILD)" SFDC_FOR_BUILD="$(SFDC_FOR_BUILD)" LHA_FOR_BUILD="$(LHA_FOR_BUILD)" $(CURDIR)/scripts/sdk-install $* $(PREFIX) $(L2)
+$(filter-out sdk-powersdl,$(SDKS)): sdk-%: sdk/%.sdk $(SDK_PREREQ) | $(LHA_PREREQ)
+	$(call install-sdk,$*)
+
+ifeq ($(TARGET),ppc-morphos)
+POWERSDL_SRC := $(BUILD)/sdk/powersdl_src/source/SDL/MorphOS
+sdk-powersdl: sdk/powersdl.sdk $(SDK_PREREQ) libgcc $(POWERSDL_SRC)/Makefile
+	$(call install-sdk,powersdl)
+	$(L0)"make PowerSDL"$(L1) $(MAKE) -C $(POWERSDL_SRC) \
+	  CC="$(TARGET)-gcc -std=gnu11 -fcommon" AR=$(TARGET)-ar \
+	  lib/libSDL.a lib/libb32/libSDL.a lib/libb32/libSDL-nc.a $(L2)
+	mkdir -p $(PREFIX)/$(TARGET)/lib/libb32
+	install -m 644 $(POWERSDL_SRC)/lib/libSDL.a $(PREFIX)/$(TARGET)/lib/
+	install -m 644 $(POWERSDL_SRC)/lib/libb32/libSDL{,-nc}.a $(PREFIX)/$(TARGET)/lib/libb32/
+
+$(POWERSDL_SRC)/Makefile: $(DOWNLOAD)/$(powersdl_ARCHIVE) $(wildcard patches/powersdl/*.diff) scripts/sdk-patch | $(LHA_PREREQ)
+	rm -rf $(BUILD)/sdk/powersdl_src
+	mkdir -p $(BUILD)/sdk
+	$(L0)"unpack PowerSDL"$(L1) cd $(BUILD)/sdk && $(LHA_FOR_BUILD) xf $(abspath $<) \
+	  'powersdl_src/source/SDL/MorphOS/*' 'powersdl_src/source/SDL/include/*' $(L2)
+	scripts/sdk-patch $(@D) $(wildcard patches/powersdl/*.diff)
+	touch $@
+endif
 
 ifeq ($(TARGET),m68k-amigaos)
 # The classic SDL SDK is built from source with the upstream AmigaOS 3 makefile.

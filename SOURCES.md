@@ -275,8 +275,14 @@ generation, as in [AmiSSL](patches/amissl/), [Render](patches/render/) and
 - On AmigaOS 4, check OS4Depot [MiniGL](sdk/minigl.sdk),
   [SDL 1.2](https://github.com/AmigaPorts/SDL-1.2/releases) in [sdl.sdk](sdk/sdl.sdk)
   and [SDL2](https://github.com/AmigaPorts/SDL/releases) in [sdl2.sdk](sdk/sdl2.sdk).
-  For MorphOS, check Aminet [PowerSDL](sdk/powersdl.sdk). Update the version,
-  URL and SHA-256 together. Run `make all-sdk zlib` and `make check-package`
+- For MorphOS, update the [PowerSDL SDK](sdk/powersdl.sdk) and the matching
+  [PowerSDL sources](https://aminet.net/package/util/libs/powersdl_src) in
+  [default-archives](default-archives) together. The SDK supplies headers,
+  tools and add-ons. `make sdk-powersdl` uses the MorphOS Development Team’s
+  `sdl-startup.c` and `libSDLstubs.c` to build the link libraries with the
+  installed SDK. Recheck [the patch](patches/powersdl/gcc.diff) against the
+  upstream Makefile and constructor aliases when updating.
+- Update each version, URL and SHA-256 together. Run `make all-sdk zlib` and `make check-package`
   for the selected target. Docker uses the same prefix.
 - For a precedent for installing the system SDK after unpacking, see the
   [adtools Debian package](https://github.com/AmigaLabs/adtools/blob/4551c9fb986f05decb37312641c96a9f0d240f4b/packaging/deb/adtools-sdk/debian/adtools-sdk.postinst)

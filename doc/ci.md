@@ -218,8 +218,9 @@ a local test, so a failure reproduces with the same command, for example
 A run's summary page shows the module revisions it built, the commit, and
 each testsuite's summary. The `testsuite-results-*` artifact has the `.sum`
 and `.log` files and the `*.summary.txt` of every check target that ran. A
-failed build uploads `build-logs-*`, with the configure logs. A full build
-also uploads the toolchain tarball, even when a test after `package` failed.
+failed build uploads `build-logs-*`, with the configure logs. Outside release
+builds, the m68k job also uploads its tarball when a later test fails.
+AmigaOS 4 and MorphOS uploads require successful SDK and package checks.
 
 ## Releases
 
@@ -227,6 +228,8 @@ Pushing a `v*` tag runs `release.yml`. It builds every module at the
 `m68k-amigaos-gcc-<tag>` tag that `make release-tag` made in it, and fails
 if a module lacks that tag. A separate arm64 Linux job runs `make check`
 for m68k. GitHub releases include Linux, macOS, AmigaOS and Windows
-packages for m68k. The tag message
-supplies the release notes. [releng.md](releng.md) describes how to make
+packages for m68k. Successful AmigaOS 4 and MorphOS builds also contribute
+Linux and macOS packages. Run `./install-sdk.sh` in the unpacked prefix
+before using either toolchain. WarpOS tarballs stay on the runner.
+The tag message supplies the release notes. [releng.md](releng.md) describes how to make
 a release.

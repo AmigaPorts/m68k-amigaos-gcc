@@ -5,6 +5,13 @@ Sha256: 70e62c89b6feb4669c72aefd5a89690099171d26cdcf8dd60b946136c2cb8c6d
 
 Targets: ppc-morphos
 copy : powersdl_sdk/Developer/usr/local/include ppc-morphos/os-include
-copy : powersdl_sdk/Developer/usr/local/lib ppc-morphos/lib
+copy : powersdl_sdk/Developer/usr/local/lib/libSDL_gfx.a ppc-morphos/lib/libSDL_gfx.a
+copy : powersdl_sdk/Developer/usr/local/lib/libSDL_image.a ppc-morphos/lib/libSDL_image.a
+copy : powersdl_sdk/Developer/usr/local/lib/libSDL_mixer.a ppc-morphos/lib/libSDL_mixer.a
+copy : powersdl_sdk/Developer/usr/local/lib/libSDL_net.a ppc-morphos/lib/libSDL_net.a
+copy : powersdl_sdk/Developer/usr/local/lib/libSDL_sound.a ppc-morphos/lib/libSDL_sound.a
+copy : powersdl_sdk/Developer/usr/local/lib/libSDL_ttf.a ppc-morphos/lib/libSDL_ttf.a
+copy : powersdl_sdk/Developer/usr/local/lib/libnix/libsmpeg.a ppc-morphos/lib/libnix/libsmpeg.a
+copy : powersdl_sdk/Developer/usr/local/lib/libnix/libb32/libsmpeg.a ppc-morphos/lib/libnix/libb32/libsmpeg.a
 copy : powersdl_sdk/Developer/usr/local/bin usr/bin
 copy : powersdl_sdk/powersdl_sdk.readme usr/share/doc/powersdl/powersdl_sdk.readme
