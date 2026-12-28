@@ -6,6 +6,6 @@ Sha256: 34d25edbd5f5d688079ed4dfedc25dafb98a0453da4bf000a8d13c7ac1eb5650
 pccard/Developer/Include/Assembly/libraries/pccard.i
 pccard/Developer/Include/C/clib/pccard_protos.h
 pccard/Developer/Include/C/libraries/pccard.h
-pccard/Developer/pccard.doc
+pccard/Developer/Doc/pccard.doc
 pccard/Developer/SFD/pccard_lib.sfd
 sfdc : pccard_lib.sfd

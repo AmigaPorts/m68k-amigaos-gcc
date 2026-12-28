@@ -10,6 +10,9 @@ diff --git a/src/timer/amigaos/SDL_systimer.c b/src/timer/amigaos/SDL_systimer.c
  
  struct Task *OwnerTask;
  struct timerequest *TimerReq[2];         /* Local copy! */
+@@ -158 +158 @@
+-gettimerbase() {
++static void gettimerbase(void) {
 @@ -163,7 +163,7 @@ gettimerbase() {
  			/* Open with UNIT_VBLANK, but any unit can be used */
  			if ( !(error = OpenDevice(TIMERNAME, UNIT_MICROHZ, (struct IORequest *)TimerIO_2, 0L))) {

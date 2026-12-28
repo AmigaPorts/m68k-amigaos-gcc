@@ -73,7 +73,7 @@ def buildStep(conf, platform, tag, release) {
 	}
 	sh 'git submodule update --init --recursive dependencies/toolchains'
 
-	// Keep images with restricted SDKs on the builder, even for release tags.
+	// Only release tags with publication enabled use Podman and Docker Hub.
 	if (!release || !conf.Publish) {
 		def refs = release ? "--build-arg RELEASE_TAG=${release}" :
 			"--build-arg GCC_BRANCH=${conf.GCCBranch} --build-arg BINUTILS_BRANCH=${conf.BinutilsBranch}"

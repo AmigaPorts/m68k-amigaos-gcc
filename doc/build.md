@@ -206,8 +206,8 @@ Aminet archive. Install any optional libraries required by `-woslibs`
 separately.
 
 The build downloads and checks the archives listed in `default-archives`.
-As for m68k, `make package` archives the entire installation prefix,
-including the target SDK. The SDKs retain their own license terms.
+Local builds install the SDK into the prefix. See [packaging](package.md)
+for the AmigaOS 4 and MorphOS installer and the `WITH_SDK=1` option.
 
 ## Beyond `make all`
 
@@ -215,22 +215,22 @@ These parts are built only when named on the command line, after `all`:
 
 | target | builds and installs |
 |---|---|
-| `all-sdk` | every SDK described in [sdk/](../sdk/): headers, inlines and link libraries |
+| `all-sdk` | the selected target's SDKs, including headers, inlines and link libraries |
 | `sdk-<name>` | the SDK of `sdk/<name>.sdk`, e.g. `sdk-mui` |
 | `zlib`, `libpng`, `libfreetype2` | zlib, libpng and FreeType, for every multilib |
 | `vbcc`, `vlink` | the vbcc compiler and the vlink linker |
 | `flexcat` | FlexCat, which makes locale catalogs and their C sources (only for Linux and macOS), and its `.sd` templates in `$PREFIX/share/flexcat`: set `FLEXCAT_SDDIR` to it to name them without their path |
 
 For m68k, `make all-dist` adds all of these except `libfreetype2`.
-On PowerPC it adds FlexCat and `all-sdk`. Each target uses the SDKs
+On PowerPC it adds FlexCat, zlib and `all-sdk`. Each target uses the SDKs
 available for its platform. For example, `make sdk-ahi TARGET=ppc-morphos`
 uses the AHI files in the MorphOS SDK.
 
 | Target | SDKs included by `all-sdk` |
 |---|---|
-| `m68k-amigaos` | All [SDK descriptors](../sdk/) |
-| `ppc-amigaos` | AHI, AmiSSL, CAMD, CyberGraphX, codesets, Filesysbox, guigfx, MUI and its classes, Picasso96, render, SDI, Warp3D, xad |
-| `ppc-morphos` | AHI, CAMD, CyberGraphX, codesets, guigfx, MUI and its classes, OpenPCI, Poseidon, render, ReqTools, SDI, xad |
+| `m68k-amigaos` | Classic [SDK descriptors](../sdk/) and SDL built from source for 68040 with hardware floating point and libnix |
+| `ppc-amigaos` | AHI, AmiSSL, CAMD, CyberGraphX, codesets, Filesysbox, guigfx, MiniGL, MUI and its classes, Picasso96, render, SDI, SDL, SDL2, Warp3D, xad |
+| `ppc-morphos` | AHI, CAMD, CyberGraphX, codesets, guigfx, MUI and its classes, OpenPCI, Poseidon, PowerSDL, render, ReqTools, SDI, xad |
 | `ppc-warpos` | AHI, CAMD, CyberGraphX, SDI, Warp3D, plus MUI and class headers, ReqTools prototypes and xad types |
 
 The WarpOS kit has no MUI call bindings. Its MUI headers provide types and

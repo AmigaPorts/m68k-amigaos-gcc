@@ -33,9 +33,9 @@ RUN export DEBIAN_FRONTEND=noninteractive && \
     fi && \
     make update && \
     make -j $(nproc) all flexcat && \
-    make -j 4 all-sdk && \
+    make -j 4 all-sdk zlib && \
     if [ "${TARGET}" = m68k-amigaos ]; then \
-        make -j $(nproc) zlib libpng; \
+        make -j $(nproc) libpng; \
     fi
 
 FROM docker.io/amigadev/docker-base:latest
@@ -97,7 +97,6 @@ ENTRYPOINT ["/entry/entrypoint.sh"]
 COPY imagefiles/cmake.sh /usr/local/bin/cmake
 COPY imagefiles/ccmake.sh /usr/local/bin/ccmake
 COPY imagefiles/entrypoint.sh /entry/
-COPY imagefiles/patches/ /patches/
 
 ENV AS=${CROSS_ROOT}/bin/${CROSS_PFX}-as \
     LD=${CROSS_ROOT}/bin/${CROSS_PFX}-ld \
@@ -127,21 +126,18 @@ RUN ln -s \
         /usr/share/cmake-`cmake --version | awk '{ print $3;exit }' | awk -F. '{print $1"."$2}'`/Modules/Platform/${OS_NAME}.cmake
 
 ENV CMAKE_TOOLCHAIN_FILE=${CROSS_ROOT}/lib/${CROSS_PFX}.cmake
-ENV CMAKE_PREFIX_PATH=/opt/${CROSS_PFX}:/opt/${CROSS_PFX}/usr
+ENV CMAKE_PREFIX_PATH=${CROSS_ROOT}:${CROSS_ROOT}/usr:${CROSS_ROOT}/${CROSS_PFX}:${CROSS_ROOT}/${CROSS_PFX}/SDK/local/common:${CROSS_ROOT}/${CROSS_PFX}/SDK/local/newlib
+ENV CMAKE_INCLUDE_PATH=${CROSS_ROOT}/${CROSS_PFX}/os-include:${CROSS_ROOT}/${CROSS_PFX}/SDK/include/include_h:${CROSS_ROOT}/${CROSS_PFX}/newlib/include
 ENV PATH=${PATH}:${CROSS_ROOT}/bin
 
-COPY platforms/${CROSS_PFX}/prep.sh prep.sh
-
-RUN ./prep.sh && rm -rf prep.sh
-
-RUN chmod 777 -R /opt/${CROSS_PFX}
+RUN if [ "${CROSS_PFX}" = ppc-amigaos ]; then \
+        install -m 644 /usr/share/common-licenses/Apache-2.0 "${CROSS_ROOT}/usr/share/doc/amissl/LICENSE"; \
+    fi && \
+    chmod 777 -R /opt/${CROSS_PFX}
 
 #
 # Remove build-host tooling that is not needed by the final
 # cross-compilation environment.
-#
-# These are deliberately removed only after prep.sh has completed,
-# because prep.sh may depend on native GCC, Go, Rust, etc.
 #
 RUN rm -rf \
         /root/.rustup \

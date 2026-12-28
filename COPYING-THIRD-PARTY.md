@@ -18,7 +18,8 @@ AmigaOS 4 developers and the origins of the toolchain patches.
 * libc-test: the libc-test authors, MIT License. Used only by the test targets, not installed.
 * libnix: Matthias Fleischer, Gunther Nikl. Public Domain.
 * libpng: Cosmin Truta, Glenn Randers-Pehrson et al, the PNG Reference Library License version 2.
-* NDK3.2: Hyperion, unknown license...
+* [NDK 3.2 R4](https://aminet.net/dev/misc/NDK3.2.readme) includes Hyperion and third-party material. See `ReadMe-NDK.txt` and individual file notices. The Aminet readme gives no blanket grant to redistribute extracted files.
+* Classic SDL, GNU Lesser General Public License 2.1. See the installed `usr/share/doc/SDL/COPYING` and [source and patches](SOURCES.md#docker-and-cmake).
 * newlib: Red Hat and others, a collection of BSD-style licenses (see COPYING.NEWLIB in its sources).
 * sfdc: Martin Blom, GNU GENERAL PUBLIC LICENSE V2.
 * vasm: copyright in 2002-2022 by Volker Barthelmann, free for non-commercial purposes.
@@ -59,6 +60,9 @@ package or container image. Individual components have their own terms.
   Computer GmbH (1998). The [compiler patches](https://github.com/DvdBoon/ppc-warpos-gcc)
   are a separate source from the SDK archive.
 
+The MorphOS and AmigaOS 4 tarballs supply a [local installer](README.md#amigaos-4-and-morphos-downloads).
+Docker images and local builds contain the development kits. Acceptance of
+the SDK terms for installation does not itself grant redistribution rights.
 The [additional SDKs](sdk/) are subject to their own licenses.
 
 ## Project changes

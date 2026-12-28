@@ -367,6 +367,7 @@ jobs:
             esac
           done
           echo "check=${check:-}" >> "$GITHUB_OUTPUT"
+          echo "with_sdk=$(make -s print-WITH_SDK ${vars[@]+"${vars[@]}"})" >> "$GITHUB_OUTPUT"
 
       # Also look up the package when a later test failed.
       - name: Package name
@@ -375,15 +376,39 @@ jobs:
         run: echo "filename=$(make -s print-PACKAGE_FILENAME)" >> "$GITHUB_OUTPUT"
 
       - name: Check the installed toolchain
+        id: check
         if: steps.make.outputs.check != '' && env.GCC_VER == '16.2'
         env:
           PACKAGE: ${{ steps.package.outputs.filename }}
           CHECK: ${{ steps.make.outputs.check }}
+          WITH_SDK: ${{ steps.make.outputs.with_sdk }}
         run: |
           check_prefix="$PREFIX"
           if [ -f "$PACKAGE" ]; then
             tar -xJf "$PACKAGE" -C "$RUNNER_TEMP"
             check_prefix="$RUNNER_TEMP/${PREFIX##*/}"
+            case "$TARGET:$WITH_SDK" in
+              ppc-amigaos:0|ppc-morphos:0)
+                # Check the distribution before restoring the SDK for the link tests.
+                test -x "$check_prefix/install-sdk.sh"
+                sdk="$(make -s print-BUILD)/ndk-include/$TARGET"
+                python3 - "$sdk" "$check_prefix/$TARGET" <<'PY'
+          import sys
+          from pathlib import Path
+          sdk, package = map(Path, sys.argv[1:])
+          files = [p for p in sdk.rglob('*') if p.is_file()]
+          if not files:
+              sys.exit(f"Missing SDK in {sdk}")
+          for source in files:
+              dest = package / source.relative_to(sdk)
+              if dest.is_file() and source.read_bytes() == dest.read_bytes():
+                  sys.exit(f"SDK file in package: {dest}")
+          PY
+                archive=$(make -s print-"${TARGET}_ARCHIVE")
+                "$check_prefix/install-sdk.sh" --accept-license "$GITHUB_WORKSPACE/download/$archive"
+                echo "sdk_checked=true" >> "$GITHUB_OUTPUT"
+                ;;
+            esac
           fi
           make "$CHECK" CHECK_PREFIX="$check_prefix"
 
@@ -403,9 +428,12 @@ jobs:
       # after package failed too, to debug it with; release.yml publishes
       # only what passed.  No name when the checkout failed: then upload-artifact
       # would only add an error about its empty path
-      # Keep PPC SDKs local pending redistribution permission.
+      # Only upload PPC packages checked without the publisher's SDK.
       - name: Upload toolchain tarball
-        if: ${{ matrix.target == 'm68k-amigaos' && !cancelled() && (inputs.tag == '' || success()) && steps.package.outputs.filename != '' }}
+        if: >-
+          !cancelled() && steps.package.outputs.filename != '' &&
+          ((matrix.target == 'm68k-amigaos' && (inputs.tag == '' || success())) ||
+           (success() && steps.check.outputs.sdk_checked == 'true'))
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.package.outputs.filename }}

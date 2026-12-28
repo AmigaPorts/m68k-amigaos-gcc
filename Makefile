@@ -598,7 +598,7 @@ endif
 # Everything the release packages have; flexcat only for the native hosts.
 .PHONY: all-dist
 ifneq (,$(PPC_TARGET))
-all-dist: all all-sdk $(if $(HOST),,flexcat)
+all-dist: all all-sdk zlib $(if $(HOST),,flexcat)
 else
 all-dist: all all-sdk vbcc vlink zlib libpng $(if $(HOST),,flexcat)
 endif
@@ -774,6 +774,16 @@ PACKAGE_FORMAT ?= tar.xz
 PACKAGE_BASENAME ?= $(TARGET)-gcc-$(PACKAGE_VERSION)-$(PACKAGE_PLATFORM)
 PACKAGE_FILENAME ?= $(PACKAGE_BASENAME).$(PACKAGE_FORMAT)
 PACKAGE_LHA ?= lha
+PACKAGE_ROOT := $(dir $(abspath $(PREFIX)))
+PACKAGE_DIR := $(notdir $(abspath $(PREFIX)))
+WITH_SDK ?= 0
+ifneq (,$(filter ppc-amigaos ppc-morphos,$(TARGET)))
+  SDK_INSTALLER := $(BUILD)/ndk-include/install-sdk.sh
+  ifneq ($(WITH_SDK),1)
+    PACKAGE_ROOT := $(BUILD)/package
+    PACKAGE_STAGE := $(PACKAGE_ROOT)/$(PACKAGE_DIR)
+  endif
+endif
 
 .PHONY: package package-lha
 package-lha: PACKAGE_FORMAT=lha
@@ -796,14 +806,24 @@ endif
 
 package:
 	test -n "$(GCC_VERSION)" || { echo "GCC_VERSION is empty - run make update first"; exit 1; }
+ifdef PACKAGE_STAGE
+	# Omit files matching the base SDK, keeping the compiler, runtimes and
+	# separately installed add-ons even where they share an include directory.
+	test -x "$(SDK_INSTALLER)" && test -f "$(BUILD)/ndk-include_ndk" && test -d "$(BUILD)/ndk-include/$(TARGET)" || { echo "Run make ndk first"; exit 1; }
+	test -n "$(PACKAGE_DIR)" && test "$(abspath $(PREFIX))" != "$(abspath $(PACKAGE_STAGE))" || exit 1
+	rm -rf "$(PACKAGE_STAGE)"
+	mkdir -p "$(PACKAGE_STAGE)"
+	rsync -rcl --compare-dest="$(BUILD)/ndk-include/" "$(PREFIX)/" "$(PACKAGE_STAGE)/"
+	install -m 755 "$(SDK_INSTALLER)" "$(PACKAGE_STAGE)/install-sdk.sh"
+endif
 	$(L0)"package $(notdir $(PACKAGE_FILENAME))"$(L1) case "$(PACKAGE_FORMAT)" in \
 	  tar.xz) \
-	    XZ_OPT=-T0 tar -C "$(dir $(abspath $(PREFIX)))" -cJf "$(abspath $(PACKAGE_FILENAME))" "$(notdir $(abspath $(PREFIX)))"; \
+	    XZ_OPT=-T0 tar -C "$(PACKAGE_ROOT)" -cJf "$(abspath $(PACKAGE_FILENAME))" "$(PACKAGE_DIR)"; \
 	    ;; \
 	  lha) \
 	    command -v "$(PACKAGE_LHA)" >/dev/null || { echo "$(PACKAGE_LHA) is required for PACKAGE_FORMAT=lha"; exit 1; }; \
 	    rm -f "$(abspath $(PACKAGE_FILENAME))"; \
-	    cd "$(dir $(abspath $(PREFIX)))" && "$(PACKAGE_LHA)" aq "$(abspath $(PACKAGE_FILENAME))" "$(notdir $(abspath $(PREFIX)))"; \
+	    cd "$(PACKAGE_ROOT)" && "$(PACKAGE_LHA)" aq "$(abspath $(PACKAGE_FILENAME))" "$(PACKAGE_DIR)"; \
 	    ;; \
 	  *) \
 	    echo "unsupported PACKAGE_FORMAT=$(PACKAGE_FORMAT); use tar.xz or lha"; \
@@ -914,6 +934,19 @@ check-package: check-link
 	  $(CHECK_CC) $$crt $(if $(filter ppc-amigaos,$(TARGET)),-athread=native) -O2 -fno-builtin \
 	    "$(CHECK_DIR)/runtime.c" -lm -o "$(CHECK_DIR)/hello$$crt"; \
 	done
+	@printf '%s\n' '#include <zlib.h>' 'int main(void) { return !zlibVersion(); }' | \
+	  $(CHECK_CC) -x c - -lz -o "$(CHECK_DIR)/hello-zlib"
+ifneq ($(TARGET),ppc-warpos)
+	@printf '%s\n' '#include <SDL/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
+	  $(CHECK_CC) $(if $(filter m68k-amigaos,$(TARGET)),-m68040 -mhard-float -mcrt=nix20 -I"$(CHECK_PREFIX)/usr/include" -L"$(CHECK_PREFIX)/usr/lib") \
+	    -x c - -lSDL -o "$(CHECK_DIR)/hello-sdl"
+endif
+ifeq ($(TARGET),ppc-amigaos)
+	@printf '%s\n' '#include <SDL2/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
+	  $(CHECK_CC) -x c - -lSDL2 -o "$(CHECK_DIR)/hello-sdl2"
+	@printf '%s\n' '#include <GL/gl.h>' 'int main(void) { glClear(GL_COLOR_BUFFER_BIT); return 0; }' | \
+	  $(CHECK_CC) -x c - -lGL -o "$(CHECK_DIR)/hello-minigl"
+endif
 ifeq ($(TARGET),ppc-warpos)
 	# Hunk load-time relocations cannot represent half an address.
 	set -e; for archive in "$(CHECK_PREFIX)/$(TARGET)/lib/"{startupwos.o,libgccwos.a} \
@@ -1793,15 +1826,9 @@ endif
 .PHONY: ndk
 ndk: $(BUILD)/ndk-include_ndk
 
-$(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha | $(PREFIX_STAMP) $(LHA_PREREQ)
+$(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha $(if $(SDK_INSTALLER),scripts/install-sdk.sh default-archives) | $(PREFIX_STAMP) $(LHA_PREREQ)
 	mkdir -p $(BUILD)/ndk-include $(PREFIX)/$(TARGET)
-ifeq ($(TARGET),ppc-morphos)
-	$(L0)"unpack $(TARGET) sdk"$(L1) cd $(BUILD)/ndk-include && \
-	  $(LHA_FOR_BUILD) xf $< morphossdk/sdk.pack && \
-	  tar xJf morphossdk/sdk.pack --exclude=ldscripts Development/Frameworks/include Development/gg/{include,includestd,os-include,ppc-morphos/lib} && \
-	  rsync -a --no-group Development/gg/{include,includestd,os-include,ppc-morphos/lib} $(PREFIX)/$(TARGET)/ && \
-	  rsync -a --no-group Development/Frameworks/include/ $(PREFIX)/$(TARGET)/os-include/ $(L2)
-else ifeq ($(TARGET),ppc-warpos)
+ifeq ($(TARGET),ppc-warpos)
 	$(L0)"unpack $(TARGET) sdk"$(L1) cd $(BUILD)/ndk-include && \
 	  $(LHA_FOR_BUILD) xf $< ppc-warpos-gcc.tar && \
 	  tar xf ppc-warpos-gcc.tar gg/ppc-warpos && \
@@ -1809,21 +1836,13 @@ else ifeq ($(TARGET),ppc-warpos)
 	  --include='*.h' --include='*.hxx' --include='*.i' --include='*.fd' --exclude='*' \
 	  gg/ppc-warpos/ $(PREFIX)/$(TARGET)/ $(L2)
 else
-	$(L0)"unpack $(TARGET) sdk"$(L1) cd $(BUILD)/ndk-include && \
-	  $(LHA_FOR_BUILD) xf $< SDK_Install/{base,execsg_sdk-54.32,newlib-53.87,MUI-5.0}.lha && \
-	  for archive in base execsg_sdk-54.32 newlib-53.87 MUI-5.0; do \
-	    $(LHA_FOR_BUILD) xf SDK_Install/$$archive.lha || exit 1; \
-	  done && \
-	  mkdir -p $(PREFIX)/$(TARGET)/SDK/include && \
-	  rsync -a --no-group Include/ $(PREFIX)/$(TARGET)/SDK/include/ && \
-	  rsync -a --no-group newlib local $(OS4_SDK)/ && \
-	  mkdir -p $(OS4_SDK)/local/common/include && \
-	  rsync -a --no-group MUI/C/include/ $(OS4_SDK)/local/common/include/ && \
-	  rsync -a --no-group MUI/xml/ $(OS4_SDK)/include/interfaces/ $(L2)
-	# The OS4 proto header uses a different case from the installed header.
-	cd $(OS4_SDK)/include/include_h && if test ! -e Warp3D/Warp3D.h; then \
-	  mkdir -p Warp3D && ln -s ../warp3d/warp3d.h Warp3D/Warp3D.h; \
-	fi
+	# Keep a clean copy of the publisher's files for packaging. Use the same
+	# extraction rules in the build and in the standalone installer.
+	awk '/^@SDK@$$/ {print "$(TARGET) $($(TARGET)_ARCHIVE) $($(TARGET)_SHA256) $(firstword $($(TARGET)_URLS))"; next} {print}' scripts/install-sdk.sh > $(SDK_INSTALLER)
+	chmod +x $(SDK_INSTALLER)
+	rm -rf $(BUILD)/ndk-include/$(TARGET)
+	$(L0)"unpack $(TARGET) sdk"$(L1) LHA_FOR_BUILD="$(LHA_FOR_BUILD)" $(SDK_INSTALLER) --accept-license "$<" && \
+	  rsync -a --no-group $(BUILD)/ndk-include/$(TARGET)/ $(PREFIX)/$(TARGET)/ $(L2)
 endif
 	echo "done" >$@
 else
@@ -2043,6 +2062,8 @@ libgcc: $(BUILD)/gcc/_libgcc_done
 ifneq (,$(PPC_TARGET))
 ifeq ($(TARGET),ppc-warpos)
   GCC_TARGET_LIBS := libstdc++-v3 libobjc
+  # Both install targets otherwise reinstall and reindex the bootstrap archive.
+  GCC_TARGET_INSTALL_FLAGS := -o install-target-libgcc
   # GCC does not configure libatomic for WarpOS.
   GCC_TARGET_PREREQ += $(BUILD)/newlib/_done
   GCC_TARGET_PREREQ += $(wildcard $(PROJECTS)/gcc/libgcc/config/rs6000/gthr-warpos.[ch] $(PROJECTS)/gcc/libgcc/config/rs6000/tramp.S)
@@ -2064,7 +2085,7 @@ ifeq ($(THREADS),warpos)
 	test "$$($(TARGET_AR_FOR_BUILD) t $(PREFIX)/$(TARGET)/lib/libgccwos.a | grep -Fxc gthr-warpos.o)" = 1
 endif
 	$(L0)"make target libraries"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(addprefix all-target-,$(GCC_TARGET_LIBS)) $(L2)
-	$(L0)"install target libraries"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(addprefix install-target-,$(GCC_TARGET_LIBS)) $(L2)
+	$(L0)"install target libraries"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(GCC_TARGET_INSTALL_FLAGS) $(addprefix install-target-,$(GCC_TARGET_LIBS)) $(L2)
 	echo "done" >$@
 else
 # libstdc++ is built without dependency tracking (no-dependencies in its
@@ -2405,12 +2426,13 @@ else ifeq ($(TARGET),ppc-warpos)
   BUNDLED_SDKS := ahi camd cgx reqtools warp3d xad
 endif
 
+SDK_FILES := $(shell grep -l '^Targets: .*$(TARGET)' sdk/*.sdk)
 ifneq (,$(PPC_TARGET))
-  SDK_FILES := $(shell grep -l '^Targets: .*$(TARGET)' sdk/*.sdk)
   SDK_PREREQ := ndk sfdc
   $(addprefix sdk-,$(BUNDLED_SDKS)): ndk
 else
-  SDK_FILES := $(wildcard sdk/*.sdk)
+  # Descriptors without a Targets line predate the PowerPC ports.
+  SDK_FILES += $(shell grep -L '^Targets:' sdk/*.sdk)
   SDK_PREREQ := libnix
 endif
 SDKS := $(patsubst sdk/%.sdk,sdk-%,$(SDK_FILES))
@@ -2425,6 +2447,27 @@ all-sdk: $(SDKS) $(addprefix sdk-,$(BUNDLED_SDKS))
 # a static pattern rule: make skips the implicit rule search for phony targets
 $(SDKS): sdk-%: sdk/%.sdk $(SDK_PREREQ) | $(LHA_PREREQ)
 	$(L0)"sdk $*"$(L1) BUILD="$(BUILD)" HOST_RUNNER="$(HOST_RUNNER)" EXEEXT="$(EXEEXT)" TARGET_CC_FOR_BUILD="$(TARGET_CC_FOR_BUILD)" TARGET_AR_FOR_BUILD="$(TARGET_AR_FOR_BUILD)" FD2SFD_FOR_BUILD="$(FD2SFD_FOR_BUILD)" SFDC_FOR_BUILD="$(SFDC_FOR_BUILD)" LHA_FOR_BUILD="$(LHA_FOR_BUILD)" $(CURDIR)/scripts/sdk-install $* $(PREFIX) $(L2)
+
+ifeq ($(TARGET),m68k-amigaos)
+# The classic SDL SDK is built from source with the upstream AmigaOS 3 makefile.
+.PHONY: sdk-sdl
+all-sdk: sdk-sdl
+sdk-sdl: $(BUILD)/sdk/sdl/Makefile.amigaos3 sdk-ahi sdk-cgx libgcc vasm
+	$(L0)"make SDL"$(L1) $(MAKE) -C $(BUILD)/sdk/sdl -f Makefile.amigaos3 PREFX=$(PREFIX) CPU=68040 GCCDEFINES=-std=gnu89 \
+	  CC=$(TARGET)-gcc AS=$(TARGET)-as AR=$(TARGET)-ar RL=$(TARGET)-ranlib \
+	  VASM=$(if $(HOST),$(BUILD_TOOLS_PREFIX),$(PREFIX))/bin/vasmm68k_mot $(L2)
+	mkdir -p $(PREFIX)/usr/{include/SDL,lib,share/doc/SDL}
+	install -m 644 $(BUILD)/sdk/sdl/{include,amiga/makefile-support}/*.h $(PREFIX)/usr/include/SDL/
+	install -m 644 $(BUILD)/sdk/sdl/libSDL.a $(PREFIX)/usr/lib/
+	install -m 644 $(BUILD)/sdk/sdl/{README,README-SDL.txt,README.AmigaOS,CREDITS,COPYING,BUGS} $(PREFIX)/usr/share/doc/SDL/
+
+$(BUILD)/sdk/sdl/Makefile.amigaos3: $(DOWNLOAD)/$(sdl_ARCHIVE) $(wildcard patches/sdl/*.diff) scripts/sdk-patch
+	rm -rf $(@D)
+	mkdir -p $(@D)
+	tar -xzf $< --strip-components=1 -C $(@D)
+	scripts/sdk-patch $(@D) $(wildcard patches/sdl/*.diff)
+	touch $@
+endif
 
 # =================================================
 # tag a release
@@ -2838,6 +2881,7 @@ check-rust: check-gcc-rust
 SHELL_SCRIPTS = \
 	scripts/archives \
 	scripts/checkout \
+	scripts/install-sdk.sh \
 	scripts/libc-test \
 	scripts/manifest \
 	scripts/release-reviewers \
@@ -2974,6 +3018,15 @@ branch:
 # =================================================
 # multilib support
 # =================================================
+ifeq ($(TARGET),ppc-amigaos)
+MULTI = MODNAME/.: MODNAME/clib2:-mcrt=clib2 MODNAME/clib4:-mcrt=clib4 MODNAME/clib2/soft-float:-mcrt=clib2_-msoft-float
+else ifeq ($(TARGET),ppc-morphos)
+MULTI = MODNAME/.: MODNAME/libb32:-mbaserel32 MODNAME/libnix:-mclib=libnix MODNAME/newlib:-mclib=newlib \
+		MODNAME/libb32/libnix:-mbaserel32_-mclib=libnix MODNAME/libb32/newlib:-mbaserel32_-mclib=newlib
+else ifeq ($(TARGET),ppc-warpos)
+MULTI = MODNAME/.:
+else
+MULTI_CRT = -mcrt=nix20
 # The libm020 directories serve every CPU from the 68020 up, so they are
 # built with -m68020-60, the instructions all of them implement.
 MULTI = MODNAME/.: \
@@ -2985,8 +3038,10 @@ MULTI = MODNAME/.: \
 		MODNAME/libb32/libm020:-fbaserel32_-m68020-60 \
 		MODNAME/libb32/libm020/libm881:-fbaserel32_-m68020-60_-m68881
 
-# MULTI and gcc/config/m68k/t-amigaos describe the same set of multilibs
-# twice: t-amigaos tells the driver which directory a set of flags selects,
+endif
+
+# MULTI and GCC's target configuration describe the same multilibs.
+# GCC tells the driver which directory a set of flags selects,
 # MULTI tells this Makefile which directories to build the libraries for.
 # If they drift, a library is built for a directory the driver never selects,
 # or the driver selects a directory with nothing in it. check-multilib
@@ -3020,13 +3075,13 @@ INSTALL_MULTILIBS = $(L0)"install $1"$(L1) $(foreach T, $(subst MODNAME,$1,$(MUL
 # reported only the status of the last one.
 MULTI_STEP_END = || exit 1;
 
-# 1=module name 3,4... = params for make
-MULTIMAKE = $(L0)"make $1"$(L1) $(foreach T,$(subst MODNAME,$1,$(MULTI)), $(MAKE) -C $(BUILD)/$(word 1,$(subst :, ,${T})) $3 $4 $5 $6 $7 $8 $(MULTI_STEP_END)) $(L2)
+# 1=module name 2,3... = params for make
+MULTIMAKE = $(L0)"make $1"$(L1) $(foreach T,$(subst MODNAME,$1,$(MULTI)), $(MAKE) -C $(BUILD)/$(word 1,$(subst :, ,${T})) $2 $3 $4 $5 $6 $7 $8 $(MULTI_STEP_END)) $(L2)
 
 # 1=module name 2=multilib path 3=cflags; a module's own flags go in
 # MULTI_CFLAGS, set on its configure target.
 MULTICONFIGURE1 = mkdir -p $(BUILD)/$2 && cd $(BUILD)/$2 && \
-	PKG_CONFIG=/bin/false CC=$(TARGET)-gcc CXX=$(TARGET)-g++ AR=$(TARGET)-ar LD=$(TARGET)-ld CFLAGS="$(subst _, ,$3) -mcrt=nix20 $(MULTI_CFLAGS) $(CFLAGS_FOR_TARGET)" $(PROJECTS)/$1/configure
+	PKG_CONFIG=/bin/false CC=$(TARGET)-gcc CXX=$(TARGET)-g++ AR=$(TARGET)-ar LD=$(TARGET)-ld CFLAGS="$(subst _, ,$3) $(MULTI_CRT) $(MULTI_CFLAGS) $(CFLAGS_FOR_TARGET)" $(PROJECTS)/$1/configure
 
 # 1=module name 3,4...= params for configure
 MULTICONFIGURE = $(L0)"configure $1"$(L1) $(foreach T,$(subst MODNAME,$1,$(MULTI)),( $(call MULTICONFIGURE1,$1,$(word 1,$(subst :, ,${T})),$(word 2,$(subst :, ,${T}))) $3 $4 $5 $6 $7 $8 ) $(MULTI_STEP_END))$(L2)
@@ -3044,9 +3099,18 @@ zlib: $(BUILD)/$(zlib_DIR)/_done
 $(BUILD)/$(zlib_DIR)/_done: $(PREFIX)/$(TARGET)/lib/libz.a
 	@echo "done" >$@
 
+ZLIB_INCLUDE := $(PREFIX)/$(TARGET)/include
+ifeq ($(TARGET),ppc-amigaos)
+  ZLIB_INCLUDE := $(OS4_SDK)/local/common/include
+else ifeq ($(TARGET),ppc-warpos)
+  ZLIB_INCLUDE := $(PREFIX)/$(TARGET)/newlib/include
+endif
 $(PREFIX)/$(TARGET)/lib/libz.a: $(BUILD)/$(zlib_DIR)/libz.a
-	@rsync -a --no-group $(PROJECTS)/$(zlib_DIR)/zlib.h $(PREFIX)/$(TARGET)/include/
-	@rsync -a --no-group $(BUILD)/$(zlib_DIR)/zconf.h $(PREFIX)/$(TARGET)/include/
+	mkdir -p $(ZLIB_INCLUDE)
+	install -m 644 $(PROJECTS)/$(zlib_DIR)/zlib.h $(BUILD)/$(zlib_DIR)/zconf.h $(ZLIB_INCLUDE)/
+ifeq ($(TARGET),ppc-morphos)
+	install -m 644 $(PROJECTS)/$(zlib_DIR)/zlib.h $(BUILD)/$(zlib_DIR)/zconf.h $(PREFIX)/$(TARGET)/include-newlib/
+endif
 	$(call INSTALL_MULTILIBS,$(zlib_DIR),libz.a)
 	@touch $@
 
@@ -3054,13 +3118,13 @@ $(BUILD)/$(zlib_DIR)/libz.a: $(BUILD)/$(zlib_DIR)/Makefile
 	+$(call MULTIMAKE,$(zlib_DIR),libz.a,AR=$(TARGET)-ar,ARFLAGS=rc)
 	@touch $@
 
-# zlib and libpng are built once, against libnix, but every C runtime links
+# On m68k zlib and libpng are built against libnix, but every C runtime links
 # them, so they must not depend on anything only libnix has.
 # libnix's string.h inlines memmove(), which calls __bcopz(): __NO_INLINE__
 # turns those inlines off.
-$(BUILD)/$(zlib_DIR)/Makefile: MULTI_CFLAGS = -D__NO_INLINE__
+$(BUILD)/$(zlib_DIR)/Makefile: MULTI_CFLAGS = $(if $(PPC_TARGET),,-D__NO_INLINE__)
 $(BUILD)/$(zlib_DIR)/Makefile: $(PROJECTS)/$(zlib_DIR)/configure $(BUILD)/gcc/_libgcc_done
-	$(call MULTICONFIGURE,$(zlib_DIR),libz.a,)
+	$(call MULTICONFIGURE,$(zlib_DIR),libz.a,--static)
 	@touch $@
 
 $(PROJECTS)/$(zlib_DIR)/configure: $(DOWNLOAD)/$(zlib_DIR).tar.gz $(wildcard patches/zlib/*.diff) \
@@ -3098,7 +3162,7 @@ LIBPNG_DFA = $(BUILD)/$(libpng_DIR)/amigaos.dfa
 
 $(BUILD)/$(libpng_DIR)/libpng.a: $(BUILD)/$(libpng_DIR)/Makefile
 	printf 'option CONSOLE_IO off\n' >$(LIBPNG_DFA)
-	+$(call MULTIMAKE,$(libpng_DIR),libpng.a,DFA_XTRA=$(LIBPNG_DFA))
+	+$(call MULTIMAKE,$(libpng_DIR),DFA_XTRA=$(LIBPNG_DFA))
 	@touch $@
 
 $(BUILD)/$(libpng_DIR)/Makefile: $(PROJECTS)/$(libpng_DIR)/configure
@@ -3132,7 +3196,7 @@ $(PREFIX)/$(TARGET)/lib/libfreetype.a: $(BUILD)/$(freetype_DIR)/libfreetype.a
 	@touch $@
 
 $(BUILD)/$(freetype_DIR)/libfreetype.a: $(BUILD)/$(freetype_DIR)/Makefile
-	+$(call MULTIMAKE,$(freetype_DIR),libfreetype.a)
+	+$(call MULTIMAKE,$(freetype_DIR))
 	@touch $@
 
 $(BUILD)/$(freetype_DIR)/Makefile: $(PROJECTS)/$(freetype_DIR)/configure

@@ -3,6 +3,7 @@ Version: 6.2
 Url: https://github.com/jens-maus/amissl/releases/download/6.2/AmiSSL-6.2-SDK.lha
 Sha256: 7aad7bebb642d3b3e7ac3efc845955a7ed4cdce9320429d7620628d56c8ba4cc
 
+Targets: m68k-amigaos
 AmiSSL/Developer/Autodocs/amissl.doc
 AmiSSL/Developer/Autodocs/amisslmaster.doc
 AmiSSL/Developer/fd/amissl_lib.fd
@@ -198,3 +199,5 @@ copy : AmiSSL/Developer/xml ppc-amigaos/SDK/include/interfaces
 copy : AmiSSL/Developer/lib/AmigaOS4/clib2 ppc-amigaos/SDK/local/clib2/lib
 copy : AmiSSL/Developer/lib/AmigaOS4/newlib ppc-amigaos/SDK/local/newlib/lib
 copy : AmiSSL/Developer/lib/AmigaOS4/libamisslstubs.a ppc-amigaos/SDK/local/common/lib/libamisslstubs.a
+copy : AmiSSL/Doc/AmiSSL.doc usr/share/doc/amissl/AmiSSL.doc
+copy : AmiSSL/Developer/README-SDK usr/share/doc/amissl/README-SDK

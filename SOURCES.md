@@ -89,7 +89,7 @@ and individual patch headers when refreshing the port.
 |---|---|
 | Compiler and assembler/linker | [default-repos](default-repos) selects [GCC amiga16.2](https://github.com/AmigaPorts/gcc/tree/amiga16.2) and [binutils-gdb amiga-2.47](https://github.com/AmigaPorts/binutils-gdb/tree/amiga-2.47). The target changes live in those repositories. |
 | Host tools | [sfdc and fd2sfd](https://github.com/AmigaPorts/sfdc), [fd2pragma](https://github.com/AmigaPorts/fd2pragma), [FlexCat](https://github.com/AmigaPorts/flexcat) and [lha](https://github.com/AmigaPorts/lha) also come from `default-repos`. |
-| Base SDKs, WarpOS_Ports and clib4 | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target and extracts the needed files. |
+| Base SDKs, WarpOS_Ports and clib4 | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target. For MorphOS and AmigaOS 4, [install-sdk.sh](scripts/install-sdk.sh) unpacks it in both the build and the downloaded toolchain. |
 | C runtimes | See [runtime sources](#runtime-sources) and the [compiler options](doc/build.md#c-runtime-selection). |
 | Additional SDKs | [sdk/](sdk/) contains the URLs, checksums, target lists and installation rules. `BUNDLED_SDKS` in the Makefile lists what each platform kit already supplies. See [SDK coverage](doc/build.md#beyond-make-all). |
 | Release sources | [Release engineering](doc/releng.md) describes the module tags. Check the installed `.manifest` for the actual module commits and the matching wrapper tag for archive and submodule pins. |
@@ -260,7 +260,7 @@ generation, as in [AmiSSL](patches/amissl/), [Render](patches/render/) and
   supplies `amigadev/docker-base:latest` for both stages.
 - [docker-amiga-gcc at ff8e1fdf](https://github.com/AmigaPorts/docker-amiga-gcc/tree/ff8e1fdfee17953974c4922d817933fb2451cac4)
   supplied the packaging stage of [Dockerfile](Dockerfile), [imagefiles/](imagefiles/),
-  the original [platforms/](platforms/) scripts, the CMake submodule and
+  the original [platforms/](https://github.com/AmigaPorts/docker-amiga-gcc/tree/ff8e1fdfee17953974c4922d817933fb2451cac4/platforms) scripts, the CMake submodule and
   the Podman workflow. Preserve the local `build-env` stage and the
   [Jenkins release rules](doc/ci.md#docker-and-jenkins) when comparing updates.
 - [AmigaCMakeCrossToolchains](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains)
@@ -268,15 +268,21 @@ generation, as in [AmiSSL](patches/amissl/), [Render](patches/render/) and
   Run `git submodule update --init --recursive dependencies/toolchains`.
   [CMake #32](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains/pull/32)
   added the WarpOS toolchain and module directory.
-- The images build [zlib v1.4](https://github.com/madler/zlib/tree/99623ef7097352da7993ba614161fd6a311e046e).
-  Update the tag and commit together in all five `platforms/*/prep.sh` files.
-  [AmigaOS 4 prep](platforms/ppc-amigaos/prep.sh) also fetches MiniGL from
-  OS4Depot, [SDL 1.2](https://github.com/AmigaPorts/SDL-1.2/releases) and
-  [SDL2](https://github.com/AmigaPorts/SDL/releases).
-  [MorphOS prep](platforms/ppc-morphos/prep.sh) fetches PowerSDL from Aminet.
-  [WarpOS prep](platforms/ppc-warpos/prep.sh) installs zlib under `/opt/ppc-warpos/usr`.
-  Check the separate AmiSSL and codesets downloads in the prep scripts when
-  refreshing the SDK recipes. Compare the headers in the final image too.
+- The platform scripts have been replaced by the regular SDK recipes.
+  Update [zlib](https://github.com/madler/zlib/releases) for all targets in
+  [default-archives](default-archives). Classic [SDL](https://github.com/AmigaPorts/SDL_old/tree/eb484f4a1b70257f962c295647ad262c8257c1dd)
+  is pinned there too. Check [its patches](patches/sdl/) against the new source.
+- On AmigaOS 4, check OS4Depot [MiniGL](sdk/minigl.sdk),
+  [SDL 1.2](https://github.com/AmigaPorts/SDL-1.2/releases) in [sdl.sdk](sdk/sdl.sdk)
+  and [SDL2](https://github.com/AmigaPorts/SDL/releases) in [sdl2.sdk](sdk/sdl2.sdk).
+  For MorphOS, check Aminet [PowerSDL](sdk/powersdl.sdk). Update the version,
+  URL and SHA-256 together. Run `make all-sdk zlib` and `make check-package`
+  for the selected target. Docker uses the same prefix.
+- For a precedent for installing the system SDK after unpacking, see the
+  [adtools Debian package](https://github.com/AmigaLabs/adtools/blob/4551c9fb986f05decb37312641c96a9f0d240f4b/packaging/deb/adtools-sdk/debian/adtools-sdk.postinst)
+  and its [SDK downloader](https://github.com/AmigaLabs/adtools/blob/4551c9fb986f05decb37312641c96a9f0d240f4b/packaging/deb/adtools-sdk/update-adtools-sdk-nonfree).
+  Check the [SDK terms](COPYING-THIRD-PARTY.md#powerpc-sdk-redistribution)
+  when changing what goes into packages and images.
 
 ## Refreshing a target
 

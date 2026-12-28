@@ -1,0 +1,10 @@
+Short: MiniGL for AmigaOS 4
+Version: 2.24
+Url: https://os4depot.net/share/driver/graphics/minigl.lha
+Sha256: c28b231861c673ca6347e6224eeddcb7c69fba76c41e34f0fe9667ffedf33956
+
+Targets: ppc-amigaos
+copy : MiniGL/SDK/local/common/include ppc-amigaos/SDK/local/common/include
+copy : MiniGL/SDK/local/newlib/lib ppc-amigaos/SDK/local/newlib/lib
+copy : MiniGL/SDK/local/clib2/lib ppc-amigaos/SDK/local/clib2/lib
+copy : MiniGL/License.txt usr/share/doc/minigl/License.txt
