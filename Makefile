@@ -962,6 +962,15 @@ ifeq ($(TARGET),ppc-amigaos)
 	  $(CHECK_CC) -x c - -lGL -o "$(CHECK_DIR)/hello-minigl"
 endif
 ifeq ($(TARGET),ppc-warpos)
+	# Both explicit and CPU-implied soft float would call the wrong runtime ABI.
+	@set -e; for flag in -msoft-float -mcpu=405; do \
+	  if LC_ALL=C $(CHECK_CC) $$flag -fsyntax-only "$(CHECK_DIR)/runtime.c" 2>"$(CHECK_DIR)/float.log"; then \
+	    echo "WarpOS unexpectedly accepted $$flag" >&2; exit 1; \
+	  fi; \
+	  grep -F 'WarpOS requires the hardware floating-point ABI' "$(CHECK_DIR)/float.log" || \
+	    { cat "$(CHECK_DIR)/float.log" >&2; exit 1; }; \
+	done
+	$(CHECK_CC) -mhard-float -O2 -fno-builtin "$(CHECK_DIR)/runtime.c" -lm -o "$(CHECK_DIR)/hello-hard-float"
 	# Hunk load-time relocations cannot represent half an address.
 	set -e; for archive in "$(CHECK_PREFIX)/$(TARGET)/lib/"{startupwos.o,libgccwos.a} \
 	  "$(CHECK_PREFIX)/$(TARGET)/newlib/lib/"{libcwos.a,libglosswos.a,libm.a,libpthread.a,libamigawos.a} \

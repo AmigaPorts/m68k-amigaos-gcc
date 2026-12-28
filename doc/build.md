@@ -190,6 +190,12 @@ For WarpOS, the `newlib` target builds `libcwos.a`, `libglosswos.a`,
 It builds a private 68k assembler from the same binutils checkout to
 assemble `wosstart68k.o`. The WarpOS compiler builds `startupwos.o` and `end.o`.
 
+WarpOS uses the hardware floating-point ABI. Use the compiler default or
+`-mhard-float` for all objects and libraries. GCC rejects `-msoft-float`
+and CPU selections that imply it, such as `-mcpu=405`. Mixing the two
+calling conventions can give incorrect results for division and integer
+conversions.
+
 All four targets build libstdc++ and libsupc++ from the selected GCC.
 WarpOS installs that GCC's complete `libgcc.a` as `libgccwos.a`, including
 the unwinder, arithmetic helpers and thread support. When upgrading from
