@@ -89,7 +89,7 @@ and individual patch headers when refreshing the port.
 |---|---|
 | Compiler and assembler/linker | [default-repos](default-repos) selects [GCC amiga16.2](https://github.com/AmigaPorts/gcc/tree/amiga16.2) and [binutils-gdb amiga-2.47](https://github.com/AmigaPorts/binutils-gdb/tree/amiga-2.47). The target changes live in those repositories. |
 | Host tools | [sfdc and fd2sfd](https://github.com/AmigaPorts/sfdc), [fd2pragma](https://github.com/AmigaPorts/fd2pragma), [FlexCat](https://github.com/AmigaPorts/flexcat) and [lha](https://github.com/AmigaPorts/lha) also come from `default-repos`. |
-| Base SDKs, WarpOS pthreads and clib4 | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target and extracts the needed files. |
+| Base SDKs, WarpOS_Ports and clib4 | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target and extracts the needed files. |
 | C runtimes | See [runtime sources](#runtime-sources) and the [compiler options](doc/build.md#c-runtime-selection). |
 | Additional SDKs | [sdk/](sdk/) contains the URLs, checksums, target lists and installation rules. `BUNDLED_SDKS` in the Makefile lists what each platform kit already supplies. See [SDK coverage](doc/build.md#beyond-make-all). |
 | Release sources | [Release engineering](doc/releng.md) describes the module tags. Check the installed `.manifest` for the actual module commits and the matching wrapper tag for archive and submodule pins. |
@@ -108,13 +108,11 @@ defaults leave local overrides intact. See [version management](doc/branches.md)
   the wrapper's `clib2` target before tagging a release.
 - Classic AmigaOS, MorphOS and WarpOS build static Newlib from
   [AmigaPorts/newlib-cygwin](https://github.com/AmigaPorts/newlib-cygwin/tree/amiga).
-  Compare [the MorphOS port](https://github.com/AmigaPorts/newlib-cygwin/pull/95),
-  [the WarpOS port](https://github.com/AmigaPorts/newlib-cygwin/pull/93)
-  and [the optional classic shared library](https://github.com/AmigaPorts/newlib-cygwin/pull/94).
-  The classic library exports a subset of stateless functions via Exec vectors.
+  Compare [the MorphOS port](https://github.com/AmigaPorts/newlib-cygwin/pull/95)
+  and [the WarpOS port](https://github.com/AmigaPorts/newlib-cygwin/pull/93).
 - The AmigaOS 4 SDK's `newlib/lib/libc.a` contains import stubs for
   [the system newlib.library](https://wiki.amigaos.net/wiki/Newlib_Library).
-  Its PowerPC interface is separate from the classic library. Check a
+  Check a
   `-mcrt=newlib` link map for the SDK archive and the linked executable
   for `INewlib` when refreshing the SDK. The SDK supplies no implementation
   sources for that library.
@@ -185,18 +183,20 @@ records patch order and adds the relocatable prefix patch.
 - [Aminet ppc-warpos-gcc](https://aminet.net/package/dev/gcc/ppc-warpos-gcc)
   supplies the SDK through the `ppc-warpos` archive entry. Inspect
   `ppc-warpos-gcc.tar` inside the LHA and extract `gg/ppc-warpos`.
-  Skip the SDK's three startup objects, C++ headers and archives, libc,
-  libgloss and libm. Keep `libgccwos.a` and update its thread object from
-  the selected GCC. Build libstdc++ and libsupc++ from the same GCC.
+  Install only headers, assembly includes and FD files. Exclude C++ headers
+  and all binaries. Build libgcc, libstdc++ and libsupc++ from the same
+  GCC. Install the entire libgcc archive as `libgccwos.a`. Run
+  `make TARGET=ppc-warpos check-package` to verify the two copies match.
   Compare [the GCC include paths](https://github.com/AmigaPorts/gcc/pull/369)
   and [Makefile.targetlibs](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/Makefile.targetlibs).
   Check for `R_PPC_ADDR32` relocations and reject
-  `R_PPC_ADDR16_HA` and `R_PPC_ADDR16_LO` in the runtime archives.
+  `R_PPC_ADDR16_HA`, `R_PPC_ADDR16_LO`, `R_PPC_REL16_HA` and `R_PPC_REL16_LO`
+  in the runtime archives. Check C++ initialization order against
+  [binutils #97](https://github.com/AmigaPorts/binutils-gdb/pull/97).
 - [DvdBoon/WarpOS_Ports at 8623fe48](https://github.com/DvdBoon/WarpOS_Ports/tree/8623fe4825f279e7de9453f1879727131c8c30e3)
-  supplies `pthreads/` through the `warpos-ports` entry in `default-archives`.
+  supplies `pthreads/` and `libamigawos/` through the `warpos-ports` entry in `default-archives`.
   Update the commit and SHA-256 together. Run `make TARGET=ppc-warpos update-libpthread`
-  and then `make TARGET=ppc-warpos libpthread`. The SDK already includes
-  `libamigawos.a`. Compare it with the same repository's `libamigawos/`.
+  and then `make TARGET=ppc-warpos libpthread` to build both libraries.
 - [Dennis van der Boon (Hedeon)](https://github.com/DvdBoon) supplies the
   [startup sources](https://github.com/DvdBoon/Newlib_WarpOS/tree/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c/startup).
   Port changes from `startup/`, `libgloss/` and the target headers into
@@ -204,8 +204,8 @@ records patch order and adds the relocatable prefix patch.
   to generic Newlib separately, especially stdio, environment and locking.
   Compare the build flags and checks with [Makefile.startup](https://github.com/DvdBoon/Newlib_WarpOS/blob/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c/Makefile.startup).
   Run `make TARGET=ppc-warpos update-newlib` and `make TARGET=ppc-warpos newlib`.
-  The 68k loader (`wosstart68k.o`) needs a `startup` code section whose size
-  is a multiple of 16 bytes. Build `startupwos.o` and `end.o` with the WarpOS
+  Check the 68k loader (`wosstart68k.o`) for code relocations to
+  `_LinkerDB` and `_start`. Build `startupwos.o` and `end.o` with the WarpOS
   compiler and `-mrelocatable`.
   For updates compare the upstream Newlib 3.2 port and libgloss with `Makefile.newlib`,
   `Makefile.libc` and `Makefile.libgloss`. Check that `netinclude/sys/ioctl.h`
@@ -268,7 +268,8 @@ generation, as in [AmiSSL](patches/amissl/), [Render](patches/render/) and
   Run `git submodule update --init --recursive dependencies/toolchains`.
   [CMake #32](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains/pull/32)
   added the WarpOS toolchain and module directory.
-- All three images build [zlib](https://github.com/madler/zlib) from Git.
+- The images build [zlib v1.4](https://github.com/madler/zlib/tree/99623ef7097352da7993ba614161fd6a311e046e).
+  Update the tag and commit together in all five `platforms/*/prep.sh` files.
   [AmigaOS 4 prep](platforms/ppc-amigaos/prep.sh) also fetches MiniGL from
   OS4Depot, [SDL 1.2](https://github.com/AmigaPorts/SDL-1.2/releases) and
   [SDL2](https://github.com/AmigaPorts/SDL/releases).

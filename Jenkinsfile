@@ -73,9 +73,12 @@ def buildStep(conf, platform, tag, release) {
 	}
 	sh 'git submodule update --init --recursive dependencies/toolchains'
 
-	if (!release) {
+	// Keep images with restricted SDKs on the builder, even for release tags.
+	if (!release || !conf.Publish) {
+		def refs = release ? "--build-arg RELEASE_TAG=${release}" :
+			"--build-arg GCC_BRANCH=${conf.GCCBranch} --build-arg BINUTILS_BRANCH=${conf.BinutilsBranch}"
 		stage("Build ${image} locally") {
-			docker.build(image, "${buildArgs} --build-arg GCC_BRANCH=${conf.GCCBranch} --build-arg BINUTILS_BRANCH=${conf.BinutilsBranch} .")
+			docker.build(image, "${buildArgs} ${refs} .")
 		}
 		return
 	}
@@ -192,7 +195,7 @@ node('master') {
 						}
 					}
 					parallel platforms
-					if (release) {
+					if (release && conf.Publish) {
 						stage("Publish ${tag} manifests") {
 							buildManifest(conf, tag, release)
 						}

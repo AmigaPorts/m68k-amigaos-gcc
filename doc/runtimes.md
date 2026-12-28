@@ -19,25 +19,6 @@ picks the headers when compiling, and the startup code and libraries when
 linking, so an object compiled for one runtime and linked with another
 fails at run time, without a diagnostic from the linker.
 
-## Optional newlib.library
-
-The classic `make TARGET=m68k-amigaos all` build installs
-`$PREFIX/m68k-amigaos/newlib.library` and the import archives.
-You can also build just that target with `make TARGET=m68k-amigaos newlib.library`.
-Copy the library to `LIBS:` on the classic Amiga. To opt in, put
-`-lnewlib` after the application objects when linking.
-
-```sh
-m68k-amigaos-gcc -mcrt=newlib main.o -lnewlib -o app
-```
-
-This shares 63 stateless functions, including `qsort`, `bsearch` and
-`strstr`. Startup, errno, stdio, the heap and thread state stay in the
-executable. Only programs that import a function need the library.
-Version 1 requires the program's `__oslibversion` minimum to be at most 1.
-Omit `-lnewlib` for the usual static link. The AmigaOS 4 library with the
-same name is for PowerPC and uses a different interface.
-
 ## Size of programs
 
 The executables built with `-Os` for the 68000, stripped, in bytes:

@@ -10,7 +10,6 @@ date
 cd amiga-gcc || exit 1
 rm -f ./*.exe
 git pull
-export TARGET=m68k-amigaos
 if [ "$1" == "clean" ]; then
   make clean clean-prefix -j
 fi

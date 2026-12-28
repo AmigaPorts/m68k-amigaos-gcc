@@ -6,9 +6,9 @@ This is the AmigaPorts continuation of bebbo's amiga-gcc; fixes flow both ways.
 * [Amiga GCC User's Manual](doc/manual.md): using the toolchain, and its Amiga-specific options, attributes and C runtimes.
 * [Amiga GCC Development Manual](doc/devel.md): building, packaging, testing and releasing the toolchain, its branches, and making changes to it.
 
-Select `TARGET=m68k-amigaos`, `TARGET=ppc-amigaos`, `TARGET=ppc-morphos`
-or `TARGET=ppc-warpos` when [building the toolchain](doc/build.md).
-The checkout remembers your last selection in `.target`.
+[Building the toolchain](doc/build.md) defaults to `m68k-amigaos`.
+For PowerPC, pass `TARGET=ppc-amigaos`, `TARGET=ppc-morphos` or
+`TARGET=ppc-warpos` to make.
 Each target uses its own installation prefix and SDK.
 See the [PowerPC credits](SOURCES.md#credits) for the people behind the ports
 and the [source guide](SOURCES.md) for upstream patches, SDKs and update instructions.

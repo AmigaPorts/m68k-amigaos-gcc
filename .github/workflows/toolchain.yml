@@ -39,7 +39,7 @@ on:
         type: boolean
         default: true
       make_args:
-        description: "make targets to run instead of the default build and tests, e.g. check-gcc-c TARGET=m68k-amigaos"
+        description: "make targets to run instead of the default build and tests, e.g. check-binutils TARGET=ppc-morphos"
         default: ""
   # same inputs again: workflow_call, used by release.yml, does not
   # share the workflow_dispatch input declarations
@@ -179,11 +179,11 @@ jobs:
           targets = sys.argv[1].split()
           if os.environ["MAKE_ARGS"]:
               args = shlex.split(os.environ["MAKE_ARGS"])
-              selected = [a.split("=", 1)[1] for a in args if a.startswith("TARGET=")]
+              selected = [a.split("=", 1)[1] for a in args if a.startswith("TARGET=")] or ["m68k-amigaos"]
               if len(selected) != 1 or selected[0] not in targets:
                   sys.exit("Specify one TARGET from " + ", ".join(targets))
               targets = selected
-          elif os.environ["GCC_VER"] != "16.2" or os.environ["PLATFORM"] in ('ci-amigaos', 'ci-mingw'):
+          elif os.environ["PLATFORM"] in ('ci-amigaos', 'ci-mingw'):
               targets = ["m68k-amigaos"]
           print("targets=" + json.dumps(targets))
           PY
@@ -199,6 +199,8 @@ jobs:
     # platform, or a PR's checks list keeps only the latest of them
     name: build ${{ matrix.target }} (${{ needs.refs.outputs.platform || github.event_name }}${{ inputs.make_args != '' && format(' make {0}', inputs.make_args) || '' }})
     needs: refs
+    # Keep m68k releases and hosted builds independent of the new PPC ports.
+    continue-on-error: ${{ inputs.tag != '' && matrix.target != 'm68k-amigaos' }}
     strategy:
       fail-fast: false
       matrix:
@@ -359,8 +361,12 @@ jobs:
           done < <(python3 -c 'import shlex, sys; [print(w) for w in shlex.split(sys.argv[1])]' "$MAKE_ARGS")
           for t in "${targets[@]}"; do
             make -j "$NPROC" "$t" ${vars[@]+"${vars[@]}"}
-            case $t in all|all-dist|min) echo "built=true" >> "$GITHUB_OUTPUT" ;; esac
+            case $t in
+              all-dist) check=check-package ;;
+              all|min) check=${check:-check-link} ;;
+            esac
           done
+          echo "check=${check:-}" >> "$GITHUB_OUTPUT"
 
       # Also look up the package when a later test failed.
       - name: Package name
@@ -368,184 +374,18 @@ jobs:
         if: ${{ !cancelled() }}
         run: echo "filename=$(make -s print-PACKAGE_FILENAME)" >> "$GITHUB_OUTPUT"
 
-      - name: Link C, C++ and Objective-C programs
-        if: steps.make.outputs.built == 'true' && env.GCC_VER == '16.2'
+      - name: Check the installed toolchain
+        if: steps.make.outputs.check != '' && env.GCC_VER == '16.2'
         env:
           PACKAGE: ${{ steps.package.outputs.filename }}
+          CHECK: ${{ steps.make.outputs.check }}
         run: |
-          # Exercise the installed SDK from the unpacked distribution.
+          check_prefix="$PREFIX"
           if [ -f "$PACKAGE" ]; then
             tar -xJf "$PACKAGE" -C "$RUNNER_TEMP"
-            PREFIX="$RUNNER_TEMP/${PREFIX##*/}"
-            if [ "$TARGET" != m68k-amigaos ]; then
-              sysroot=$("$PREFIX/bin/$TARGET-gcc" -print-sysroot)
-              [[ "$(realpath "$sysroot")/" == "$(realpath "$PREFIX")/"* ]]
-            fi
+            check_prefix="$RUNNER_TEMP/${PREFIX##*/}"
           fi
-          export PATH="$PREFIX/bin:$PATH"
-          if [[ " $MAKE_ARGS " == *" all-dist "* ]]; then
-            for tool in fd2pragma fd2sfd flexcat sfdc; do
-              test -x "$PREFIX/bin/$tool"
-            done
-            "$TARGET-gcc" -x c -fsyntax-only - <<'EOF'
-          #include <exec/types.h>
-          #include <SDI_compiler.h>
-          #include <libraries/mui.h>
-          #include <mui/NList_mcc.h>
-          #if defined(__amigaos4__) || defined(__MORPHOS__)
-          #include <proto/codesets.h>
-          #endif
-          #ifdef __amigaos4__
-          #include <stddef.h>
-          #include <proto/amissl.h>
-          #include <proto/amisslmaster.h>
-          #include <proto/guigfx.h>
-          #include <proto/render.h>
-          _Static_assert(offsetof(struct CodesetsIFace, CodesetsConvertUTF32toUTF16)
-                         == sizeof(struct InterfaceData) + 5 * sizeof(void *),
-                         "Missing reserved Codesets interface slot");
-          #endif
-          EOF
-
-            # Link the same program against every runtime in the distribution.
-            threads=()
-            case "$TARGET" in
-              m68k-amigaos) crts=(-mcrt=newlib -mcrt=nix20 -mcrt=nix13 -mcrt=library -mcrt=ixemul -mcrt=clib2) ;;
-              ppc-amigaos)  crts=(-mcrt=newlib -mcrt=clib2 -mcrt=clib2-ts -mcrt=clib4); threads=(-athread=native) ;;
-              ppc-morphos)  crts=(-mclib=ixemul -mclib=libnix -mclib=newlib) ;;
-              ppc-warpos)   crts=(-mclib=newlib) ;;
-            esac
-            for crt in "${crts[@]}"; do
-              "$TARGET-gcc" "$crt" "${threads[@]}" -O2 -fno-builtin -x c \
-                -o "$RUNNER_TEMP/hello$crt" - -lm <<'EOF'
-          #include <math.h>
-          #include <stdio.h>
-          #include <stdlib.h>
-          int main(int argc, char **argv) {
-            double value = strtod(argc > 1 ? argv[1] : "4", NULL);
-            return printf("%g\n", sqrt(value)) < 0;
-          }
-          EOF
-            done
-            if [ "$TARGET" = m68k-amigaos ]; then
-              "$TARGET-gcc" -mcrt=newlib -Os -fno-builtin -x c - -lnewlib -o "$RUNNER_TEMP/shared" <<'EOF'
-          #include <string.h>
-          int main(void) { return strcmp("Amiga", "WarpOS") >= 0; }
-          EOF
-              "$PREFIX/bin/volamos" --sanitize --libs-dir "$PREFIX/$TARGET" "$RUNNER_TEMP/shared"
-            fi
-            if [ "$TARGET" = ppc-warpos ]; then
-              # Hunk load-time relocations cannot represent half an address.
-              for file in "$PREFIX/$TARGET/lib/"{startupwos.o,libgccwos.a} \
-                "$PREFIX/$TARGET/newlib/lib/"{libcwos.a,libglosswos.a,libm.a,libpthread.a} \
-                "$("$TARGET-g++" -print-file-name=libstdc++.a)" "$("$TARGET-g++" -print-file-name=libsupc++.a)"; do
-                lib=${file##*/}
-                "$TARGET-readelf" -r "$file" > "$RUNNER_TEMP/$lib.relocs"
-                grep -q R_PPC_ADDR32 "$RUNNER_TEMP/$lib.relocs"
-                if grep -E 'R_PPC_ADDR16_(HA|LO)' "$RUNNER_TEMP/$lib.relocs"; then
-                  echo "Non-relocatable objects in $lib"
-                  exit 1
-                fi
-              done
-              "$TARGET-nm" "$PREFIX/$TARGET/lib/wosstart68k.o" | awk '
-                $1 == "U" && $2 == "_LinkerDB" { db++ }
-                $1 == "U" && $2 == "_start" { start++ }
-                END { exit !(NR == 2 && db && start) }'
-              "$TARGET-gcc" -O2 -D_POSIX_THREADS -woslibs -x c \
-                -o "$RUNNER_TEMP/hello-warpos" - -lpthread -lamigawos <<'EOF'
-          #include <semaphore.h>
-          #include <threads.h>
-          #include <newlib.h>
-          #include <regex.h>
-          #include <time.h>
-          #include <clib/alib_protos.h>
-          _Static_assert(__NEWLIB__ >= 4, "Old WarpOS SDK headers");
-          int main(void) {
-            sem_t s;
-            regex_t re;
-            if (regcomp(&re, "[a-z]+", REG_EXTENDED)) return 1;
-            regfree(&re);
-            tzset();
-            thrd_yield();
-            return sem_init(&s, 0, 1) || sem_wait(&s) || sem_post(&s)
-              || sem_destroy(&s) || !FastRand(1);
-          }
-          EOF
-            fi
-          fi
-          "$TARGET-gcc" -O2 -x c -o "$RUNNER_TEMP/hello-c" - <<'EOF'
-          #include <stdio.h>
-          int main(void) { return puts("Hello") < 0; }
-          EOF
-          "$TARGET-g++" -std=c++17 -O2 -x c++ -Wl,-Map,"$RUNNER_TEMP/cxx.map" -o "$RUNNER_TEMP/hello-cxx" - <<'EOF'
-          #include <iostream>
-          #include <string>
-          static_assert(_GLIBCXX_RELEASE == __GNUC__, "C++ headers and compiler must match");
-          #if defined(__WARPOS__) && defined(__GTHREADS)
-          #include <mutex>
-          static_assert(alignof(__gthread_mutex_t) >= alignof(void *));
-          #endif
-          int main() { std::cout << std::string("Hello") << std::endl; }
-          EOF
-          # The SDK's library search path can shadow the compiler's own archive.
-          gcc_version=$("$TARGET-g++" -dumpversion)
-          grep -Fq "/lib/gcc/$TARGET/$gcc_version/libstdc++.a(" "$RUNNER_TEMP/cxx.map"
-          "$TARGET-g++" -std=c++23 -O2 -x c++ -o "$RUNNER_TEMP/hello-cxx23" - <<'EOF'
-          #include <expected>
-          #include <span>
-          #ifdef __WARPOS__
-          #include <filesystem>
-          #include <format>
-          #endif
-          int main() {
-            int data[] = {1, 2, 3};
-            std::expected<int, int> value{std::span(data).back()};
-          #ifdef __WARPOS__
-            return !std::filesystem::exists(std::format("RAM:{}", value.value()));
-          #else
-            return value.value() != 3;
-          #endif
-          }
-          EOF
-          if [ "$TARGET" = ppc-morphos ]; then
-            for model in '' -mbaserel32 -mresident32; do
-              flags=(-mclib=newlib ${model:+"$model"})
-              dir=$("$TARGET-gcc" "${flags[@]}" -print-multi-directory)
-              case "$model" in
-                '') test "$dir" = newlib ;;
-                *)  test "$dir" = libb32/newlib ;;
-              esac
-              "$TARGET-g++" "${flags[@]}" -std=c++17 -O2 -x c++ -Wl,-Map,"$RUNNER_TEMP/newlib.map" \
-                -o "$RUNNER_TEMP/hello-newlib$model" - <<'EOF'
-          #include <cstdlib>
-          #include <iostream>
-          #include <newlib.h>
-          #include <string>
-          static thread_local std::string number("42");
-          int main() { std::cout << std::atoi(number.c_str()) << std::endl; }
-          EOF
-              grep -Fq "/lib/$dir/libc.a(" "$RUNNER_TEMP/newlib.map"
-              grep -Fq "/lib/gcc/$TARGET/$gcc_version/$dir/libstdc++.a(" "$RUNNER_TEMP/newlib.map"
-            done
-            "$TARGET-g++" -noixemul -mbaserel32 -O2 -x c++ -o "$RUNNER_TEMP/hello-libnix" - <<'EOF'
-          #include <string>
-          int main() { try { throw std::string("Hello"); } catch (const std::string &s) { return s.empty(); } }
-          EOF
-          fi
-          objc_crts=('')
-          if [ "$TARGET" = ppc-morphos ]; then
-            objc_crts+=(-mclib=newlib)
-          fi
-          for crt in "${objc_crts[@]}"; do
-            "$TARGET-gcc" ${crt:+"$crt"} -O2 -x objective-c -o "$RUNNER_TEMP/hello-objc$crt" - -lobjc <<'EOF'
-          #include <objc/Object.h>
-          #include <objc/runtime.h>
-          @interface Hello : Object @end
-          @implementation Hello @end
-          int main(void) { return objc_getClass("Hello") == Nil; }
-          EOF
-          done
-          file "$RUNNER_TEMP/hello-c" "$RUNNER_TEMP/hello-cxx" "$RUNNER_TEMP/hello-objc"
+          make "$CHECK" CHECK_PREFIX="$check_prefix"
 
       - name: Testsuite summaries
         if: always()
@@ -563,8 +403,9 @@ jobs:
       # after package failed too, to debug it with; release.yml publishes
       # only what passed.  No name when the checkout failed: then upload-artifact
       # would only add an error about its empty path
+      # Keep PPC SDKs local pending redistribution permission.
       - name: Upload toolchain tarball
-        if: ${{ !cancelled() && steps.package.outputs.filename != '' }}
+        if: ${{ matrix.target == 'm68k-amigaos' && !cancelled() && (inputs.tag == '' || success()) && steps.package.outputs.filename != '' }}
         uses: actions/upload-artifact@v7
         with:
           path: ${{ steps.package.outputs.filename }}

@@ -12,6 +12,7 @@
             "BuildIfSuccessful": [],
             "BuildParam": "AmigaOS",
             "Target": "m68k-amigaos",
+            "Publish": true,
             "PathPrefix": "m68k-amigaos",
             "BinutilsBranch": "amiga-2.47",
             "GCCBranch": "amiga16.2"
@@ -28,6 +29,7 @@
             "BuildIfSuccessful": [],
             "BuildParam": "AmigaOS",
             "Target": "ppc-amigaos",
+            "Publish": false,
             "PathPrefix": "ppc-amigaos",
             "BinutilsBranch": "amiga-2.47",
             "GCCBranch": "amiga16.2"
@@ -44,6 +46,7 @@
             "BuildIfSuccessful": [],
             "BuildParam": "MorphOS",
             "Target": "ppc-morphos",
+            "Publish": false,
             "PathPrefix": "ppc-morphos",
             "BinutilsBranch": "amiga-2.47",
             "GCCBranch": "amiga16.2"
@@ -60,6 +63,7 @@
             "BuildIfSuccessful": [],
             "BuildParam": "WarpOS",
             "Target": "ppc-warpos",
+            "Publish": false,
             "PathPrefix": "ppc-warpos",
             "BinutilsBranch": "amiga-2.47",
             "GCCBranch": "amiga16.2"

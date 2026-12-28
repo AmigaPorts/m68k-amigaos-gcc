@@ -9,7 +9,8 @@ export CURPATH="${PWD}"
 export SUBMODULES="${CURPATH}/dependencies"
 
 # ZLIB
-git clone --depth 1 https://github.com/madler/zlib.git "${SUBMODULES}/zlib"
+git clone --depth 1 --branch v1.4 https://github.com/madler/zlib.git "${SUBMODULES}/zlib"
+test "$(git -C "${SUBMODULES}/zlib" rev-parse HEAD)" = 99623ef7097352da7993ba614161fd6a311e046e
 mkdir -p "${SUBMODULES}/zlib/build"
 cd "${SUBMODULES}/zlib/build"
 cmake .. -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="${SYSROOT}" \

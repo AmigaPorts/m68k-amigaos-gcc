@@ -14,7 +14,8 @@ export CURPATH="${PWD}"
 export SUBMODULES="${CURPATH}/dependencies"
 
 # ZLIB
-git clone https://github.com/madler/zlib.git "${SUBMODULES}"/zlib
+git clone --depth 1 --branch v1.4 https://github.com/madler/zlib.git "${SUBMODULES}/zlib"
+test "$(git -C "${SUBMODULES}/zlib" rev-parse HEAD)" = 99623ef7097352da7993ba614161fd6a311e046e
 rm -rf "${SUBMODULES}"/zlib/build
 mkdir -p "${SUBMODULES}"/zlib/build
 cd "${SUBMODULES}"/zlib/build
@@ -57,7 +58,8 @@ rm -rf codesets
 rm -rf MiniGL
 mkdir -p "${SUBMODULES}"/MiniGL
 cd "${SUBMODULES}"/MiniGL
-wget http://os4depot.net/share/driver/graphics/minigl.lha -O minigl.lha
+wget https://os4depot.net/share/driver/graphics/minigl.lha -O minigl.lha
+echo "c28b231861c673ca6347e6224eeddcb7c69fba76c41e34f0fe9667ffedf33956  minigl.lha" | sha256sum -c -
 lha -x minigl.lha
 mkdir -p ${SYSROOT}/include
 mkdir -p ${SYSROOT}/lib
@@ -69,6 +71,7 @@ cd "${SUBMODULES}"
 mkdir -p "${SUBMODULES}"/SDL
 cd "${SUBMODULES}"/SDL
 wget https://github.com/AmigaPorts/SDL-1.2/releases/download/v1.2.16-release-amigaos4/SDL.lha -O SDL.lha
+echo "06944992d0ac06c0f0c8e51687961320b62006a8921e7e550a8168bda175ff1d  SDL.lha" | sha256sum -c -
 lha -x SDL.lha
 mkdir -p ${SYSROOT}/include
 mkdir -p ${SYSROOT}/lib
@@ -82,6 +85,7 @@ cp -fvr SDL/SDK/local/newlib/lib/* ${SYSROOT}/lib/
 mkdir -p "${SUBMODULES}"/SDL2
 cd "${SUBMODULES}"/SDL2
 wget https://github.com/AmigaPorts/SDL/releases/download/v2.30.5-amigaos4/SDL2.lha -O SDL2.lha
+echo "a595857eec657de9213bf76a3cb97c9ac32b0c98c84f1f5d3b40d0219a56eb4d  SDL2.lha" | sha256sum -c -
 lha -x SDL2.lha
 mkdir -p ${SYSROOT}/include
 mkdir -p ${SYSROOT}/lib

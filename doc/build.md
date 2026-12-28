@@ -44,7 +44,7 @@ Notes:
   toolchain, for example after `brew install gcc@12`:
 
 ```
-CC=gcc-12 CXX=g++-12 make all TARGET=m68k-amigaos
+CC=gcc-12 CXX=g++-12 make all
 ```
 
 ### Nix
@@ -67,14 +67,12 @@ some files, because of a bug in msys2.
 ```
 git clone https://github.com/AmigaPorts/m68k-amigaos-gcc
 cd m68k-amigaos-gcc
-make update TARGET=m68k-amigaos
+make update
 ```
 
-Choose a target once per checkout. A fresh checkout has no default.
-Passing `TARGET=` on the make command line saves the selection in `.target`
-at the root of the checkout. Later builds, updates, tests, packages and
-clean commands reuse it. Run `make print-TARGET` to see the active target.
-An exported `TARGET` overrides the saved choice until you unset it.
+The default target is `m68k-amigaos`. Pass `TARGET=` on each PowerPC
+invocation or export it in your shell. Run `make -s print-TARGET` to see
+the active target. A command-line selection applies only to that invocation.
 
 The default configuration builds GCC 16.2. `make branch` selects another GCC
 branch, as described under [Version management](branches.md).
@@ -90,7 +88,7 @@ The first build must set the installation directory with `PREFIX=<path>`,
 which must be writable for the user doing the build:
 
 ```
-make all TARGET=m68k-amigaos PREFIX=$HOME/m68k-amigaos-gcc
+make all PREFIX=$HOME/m68k-amigaos-gcc
 ```
 
 The build tree remembers that prefix, so later invocations in the same
@@ -101,7 +99,7 @@ checkout need no `PREFIX=`, except to change it.
 `-j$(nproc)` runs the build in parallel:
 
 ```
-time make all -j$(nproc) TARGET=m68k-amigaos
+time make all -j$(nproc)
 ```
 A full bootstrap takes roughly 5 to 15 minutes on current Linux hardware,
 most of it in the multilib phases.
@@ -123,19 +121,19 @@ the following commands use the WarpOS prefix first and the MorphOS prefix
 for the last two commands.
 
 ```sh
-make package
+make TARGET=ppc-warpos package
 make TARGET=ppc-morphos ndk
-make all
+make TARGET=ppc-morphos all
 ```
 
-`make clean` removes the active build tree and its prefix setting.
-The target stays selected. Remove `.target` to forget that selection.
+`make clean TARGET=ppc-morphos` removes the MorphOS build tree and its
+saved prefix. With no target set, `make clean` cleans the m68k build.
 
 | Target | SDK archive | Target files under the prefix |
 |---|---|---|
 | `ppc-amigaos` | Hyperion SDK 54.25 | `ppc-amigaos/SDK/` with the OS4 and ExecSG headers and newlib |
 | `ppc-morphos` | MorphOS SDK 20260529 | `ppc-morphos/` with the ABox headers, ixemul and libnix files |
-| `ppc-warpos` | Aminet ppc-warpos-gcc | `ppc-warpos/` with WarpOS headers and Hunk support libraries |
+| `ppc-warpos` | Aminet ppc-warpos-gcc | `ppc-warpos/` with WarpOS headers and FD files |
 
 Each cross build includes binutils, C, C++ and Objective-C compilers,
 `fd2pragma`, `sfdc` and `fd2sfd`. As on m68k, `all-dist` adds FlexCat
@@ -158,15 +156,13 @@ Use the runtime name as a make target, for example
 `make TARGET=ppc-morphos libnix` or `make TARGET=ppc-warpos newlib`.
 When the SDK supplies the runtime, `update-<runtime>` fetches the SDK
 archive and `make <runtime>` installs it through the existing `ndk` rule.
-The source builds of `ixemul-full`, `libnix4.library` and `newlib.library` are m68k only.
+The source builds of `ixemul-full` and `libnix4.library` are m68k only.
 
 Classic AmigaOS, MorphOS and WarpOS build static Newlib from the same
 `projects/newlib-cygwin` checkout. Run `make TARGET=ppc-warpos update-newlib`
-to update it. The classic build also installs an [optional shared
-library](runtimes.md#optional-newliblibrary) for 63 stateless functions.
+to update it.
 AmigaOS 4 uses the SDK's import stubs for the native PowerPC
 [`newlib.library`](https://wiki.amigaos.net/wiki/Newlib_Library).
-The two libraries have different ABIs.
 
 On MorphOS, `make TARGET=ppc-morphos newlib` builds the ABox startup objects
 and libraries for the normal, `-mbaserel32` and `-mresident32` modes. Use
@@ -195,16 +191,19 @@ It builds a private 68k assembler from the same binutils checkout to
 assemble `wosstart68k.o`. The WarpOS compiler builds `startupwos.o` and `end.o`.
 
 All four targets build libstdc++ and libsupc++ from the selected GCC.
-WarpOS retains the SDK's `libgccwos.a` with the thread implementation from
-that GCC when WarpOS threads are enabled. Rebuild applications using old
-C++ headers, embedded locks or Newlib's private structures when upgrading.
+WarpOS installs that GCC's complete `libgcc.a` as `libgccwos.a`, including
+the unwinder, arithmetic helpers and thread support. When upgrading from
+an earlier WarpOS build, use a clean build directory and a fresh prefix
+to avoid leftover GCC 9 libraries. Rebuild applications using old C++
+headers, embedded locks or Newlib's private structures.
 
-The WarpOS `libpthread` target builds [WarpOS_Ports](../SOURCES.md#ppc-warpos)
-and installs `pthread.h` and `semaphore.h` with the library. It is part of
-`make all`. Compile POSIX thread and semaphore users with `-D_POSIX_THREADS`
-and link with `-lpthread`. Use `-lamigawos` for the SDK's Amiga support
-functions. The SDK installation also handles the spelling of `SDL_image`
-expected by `-woslibs` on case-sensitive filesystems.
+The WarpOS `libpthread` target builds `libpthread.a` and `libamigawos.a`
+from [WarpOS_Ports](../SOURCES.md#ppc-warpos) and installs `pthread.h` and
+`semaphore.h`. It is part of `make all`. Compile POSIX thread and semaphore
+users with `-D_POSIX_THREADS` and link with `-lpthread`. Use `-lamigawos`
+for Amiga support functions. The build skips all binary libraries in the
+Aminet archive. Install any optional libraries required by `-woslibs`
+separately.
 
 The build downloads and checks the archives listed in `default-archives`.
 As for m68k, `make package` archives the entire installation prefix,

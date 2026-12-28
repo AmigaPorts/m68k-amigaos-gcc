@@ -295,13 +295,13 @@ install_sdk()
 						echo cp "$build/$sdk/$line" "$include/$outdir/$file"
 						cp "$build/$sdk/$line" "$include/$outdir/$file" || exit 1
 					elif [[ $file == *.guide ]]; then
-						mkdir -p "$prefix/m68k-amigaos/guide"
-						echo cp "$build/$sdk/$line" "$prefix/m68k-amigaos/guide/$file"
-						cp "$build/$sdk/$line" "$prefix/m68k-amigaos/guide/$file"
+						mkdir -p "$prefix/$TARGET/guide"
+						echo cp "$build/$sdk/$line" "$prefix/$TARGET/guide/$file"
+						cp "$build/$sdk/$line" "$prefix/$TARGET/guide/$file" || exit 1
 					elif [[ $file == *.doc ]]; then
-						mkdir -p "$prefix/m68k-amigaos/doc"
-						echo cp "$build/$sdk/$line" "$prefix/m68k-amigaos/doc/$file"
-						cp "$build/$sdk/$line" "$prefix/m68k-amigaos/doc/$file"
+						mkdir -p "$prefix/$TARGET/doc"
+						echo cp "$build/$sdk/$line" "$prefix/$TARGET/doc/$file"
+						cp "$build/$sdk/$line" "$prefix/$TARGET/doc/$file" || exit 1
 					elif [[ $file == *.sfd ]]; then
 						mkdir -p "$lib/sfd"
 						echo cp "$build/$sdk/$line" "$lib/sfd/$file"
@@ -311,8 +311,9 @@ install_sdk()
 						echo cp "$build/$sdk/$line" "$lib/fd/$file"
 						cp "$build/$sdk/$line" "$lib/fd/$file"
 					elif [[ $file == *.a ]]; then
-						echo cp "$build/$sdk/$line" "$prefix/m68k-amigaos/lib/$file"
-						cp "$build/$sdk/$line" "$prefix/m68k-amigaos/lib/$file"
+						mkdir -p "$lib"
+						echo cp "$build/$sdk/$line" "$lib/$file"
+						cp "$build/$sdk/$line" "$lib/$file" || exit 1
 					fi
 				fi
 			;;

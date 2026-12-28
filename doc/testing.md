@@ -9,8 +9,6 @@ so a failure in CI can be reproduced with the same command here.
 
 ## Setup
 
-For the m68k tests below, run `export TARGET=m68k-amigaos` in your shell.
-
 Install dejagnu and shellcheck:
 
 - Debian and Ubuntu: `sudo apt install dejagnu shellcheck`
@@ -22,6 +20,12 @@ volamos itself needs nothing: `make all` installs its release binary in
 just that).
 
 ## Running
+
+With GCC 16.2, run `make check-link` after `make min` or `make all` to
+link C, C++ and Objective-C programs. After `make all-dist`, run
+`make check-package` to also test the SDK headers, installed tools and
+runtime libraries. Use the same `TARGET` as the build. To test an unpacked
+package, point `CHECK_PREFIX` at the directory containing `bin/`.
 
 Run the assembler and linker tests with `make check-binutils TARGET=<target>`.
 Use `check-binutils-gas` or `check-binutils-ld` to run either suite on its own.
@@ -68,7 +72,6 @@ alone. With `make -j`, the three run side by side:
 | `check-gcc-rust` | | | the gccrs testsuite, for a toolchain built with `ADDLANG=rust`. It only reports, as its standing failures are test bugs on this target |
 | `check-libstdc++` | | | libstdc++'s testsuite (slow). It has known failures ([#495](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/495)) |
 | `check-newlib` | yes | | newlib's own testsuite, on both newlib boards |
-| `check-newlib.library` | yes | yes | shared Newlib calls in ordinary, `-resident` and `-resident32` programs under Volamos |
 | `check-libc-test` | yes | | musl's testsuite, [libc-test](https://wiki.musl-libc.org/libc-test.html), see below. It has known failures ([#239](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/239)) |
 | `check-libnix` | yes | | libnix's target tests |
 | `check-libpthread` | yes | yes | builds libpthread's test programs, runs its link checks, and runs under volamos the programs that pass there |
