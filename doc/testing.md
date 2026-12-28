@@ -56,6 +56,7 @@ alone. With `make -j`, the three run side by side:
 | `check-gcc-rust` | | | the gccrs testsuite, for a toolchain built with `ADDLANG=rust`. It only reports, as its standing failures are test bugs on this target |
 | `check-libstdc++` | | | libstdc++'s testsuite (slow). It has known failures ([#495](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/495)) |
 | `check-newlib` | yes | | newlib's own testsuite, on both newlib boards |
+| `check-newlib.library` | yes | yes | shared Newlib calls in ordinary, `-resident` and `-resident32` programs under Volamos |
 | `check-libc-test` | yes | | musl's testsuite, [libc-test](https://wiki.musl-libc.org/libc-test.html), see below. It has known failures ([#239](https://github.com/AmigaPorts/m68k-amigaos-gcc/issues/239)) |
 | `check-libnix` | yes | | libnix's target tests |
 | `check-libpthread` | yes | yes | builds libpthread's test programs, runs its link checks, and runs under volamos the programs that pass there |

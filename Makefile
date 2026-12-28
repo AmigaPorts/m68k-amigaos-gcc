@@ -528,7 +528,7 @@ help:
 	echo
 	echo "make all                 build and install all"
 	echo "make all-dist            all, plus what the release packages add: sdks, vbcc, vlink, zlib, libpng, flexcat"
-	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library)"
+	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library or newlib.library)"
 	echo "make m68k-amigaos-native build all and the sdks to run on AmigaOS, with this toolchain, into NATIVE_PREFIX"
 	echo "make m68k-amigaos-native-lha  package them as an .lha archive"
 	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libnix, ixemul, ixemul-full, libgcc, clib2, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
@@ -1857,6 +1857,14 @@ $(BUILD)/newlib/newlib/libc.a: $(BUILD)/newlib/newlib/Makefile $(BUILD)/newlib/_
 	$(L0)"install newlib"$(L1) $(MAKE) -C $(BUILD)/newlib/newlib install $(L2)
 	@touch $@
 
+ifeq ($(TARGET),m68k-amigaos)
+all: newlib.library
+NEWLIB_LIBRARY_MAKE = $(MAKE) -C $(BUILD)/newlib -f $(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/Makefile.library PREFIX=$(PREFIX)
+.PHONY: newlib.library
+newlib.library: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/_done
+	$(L0)"make newlib.library"$(L1) $(NEWLIB_LIBRARY_MAKE) install $(L2)
+endif
+
 # newlib's headers in sys-include, after gcc's build put the amigaos copies
 # there.  Before configure as well as before the build: configure checks the
 # preprocessor by including <limits.h> with the installed cross compiler,
@@ -2114,6 +2122,16 @@ gcc-testsuite-setup: $(MIN_IF_MISSING)
 	[ "$$(readlink $(BUILD)/gcc/$(TARGET)/libnix)" = $(PREFIX)/$(TARGET)/libnix ] || \
 	  ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
 	$(MAKE) --no-print-directory -C $(BUILD)/gcc/gcc site.exp
+
+ifeq ($(TARGET),m68k-amigaos)
+.PHONY: check-newlib.library
+check-newlib.library: $(call if-missing,$(BUILD)/newlib/newlib.library,newlib.library) $(SIM_PREREQ)
+	$(NEWLIB_LIBRARY_MAKE) check SIM=$(SIM_BIN)
+	printf '%s\n' '#include <string.h>' 'int main(void) { return strcmp("Amiga", "WarpOS") >= 0; }' | \
+	  $(TARGET)-gcc -mcrt=newlib -Os -fno-builtin -x c - -lnewlib -o $(BUILD)/newlib/check-installed
+	$(SIM_BIN) --sanitize --libs-dir $(PREFIX)/$(TARGET) $(BUILD)/newlib/check-installed
+check-fast: check-newlib.library
+endif
 
 # The quick tests, which CI runs on every build, along with check-gcc-fast.
 .PHONY: check-fast
