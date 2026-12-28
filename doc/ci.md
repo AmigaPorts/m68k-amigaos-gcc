@@ -183,10 +183,11 @@ The inputs include `gcc_version` (the gcc branch `amiga<version>`),
 `make_args`, `runner`, `repos` (module overrides, below), `tag`,
 `build_hosted` and `simulator` (`volamos`, or `vamos` for comparison).
 
-GitHub shows a dispatched run on no pull request, so the run reports
-itself, as a check named after its make arguments, `toolchain (make
-check-newlib)` for example: pending while it runs, then passed or failed,
-linked to the run. It goes on:
+Each dispatched run reports a check linked to the run. The default
+`ubuntu-24.04` runner uses the make arguments to name the check, for
+example `toolchain (make check-newlib)`. Other runners include their label,
+as in `toolchain [macos-15] (make check-newlib)`, so a macOS run cannot
+replace the Linux result. The check appears on the following pull requests.
 
 - each module pull request that `repos` builds
   (`module=https://github.com/AmigaPorts/<module>.git#refs/pull/N/merge`);

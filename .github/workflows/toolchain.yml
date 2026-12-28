@@ -150,6 +150,7 @@ jobs:
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.ref_name }}
           SHA: ${{ github.sha }}
+          BUILD_RUNNER: ${{ inputs.runner }}
           MAKE_ARGS: ${{ inputs.make_args }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_TOKEN: ${{ secrets.PR_STATUS_TOKEN }}
@@ -858,6 +859,7 @@ jobs:
           HEADS: ${{ needs.refs.outputs.pr_heads }}
           TARGETS: ${{ needs.refs.outputs.targets }}
           ACTIONS_TOKEN: ${{ github.token }}
+          BUILD_RUNNER: ${{ inputs.runner }}
           MAKE_ARGS: ${{ inputs.make_args }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           GH_TOKEN: ${{ secrets.PR_STATUS_TOKEN }}
