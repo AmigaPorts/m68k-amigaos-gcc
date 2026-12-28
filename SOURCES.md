@@ -266,8 +266,12 @@ generation, as in [AmiSSL](patches/amissl/), [Render](patches/render/) and
 - [AmigaCMakeCrossToolchains](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains)
   is pinned by the Git submodule at `dependencies/toolchains`.
   Run `git submodule update --init --recursive dependencies/toolchains`.
-  [CMake #32](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains/pull/32)
-  added the WarpOS toolchain and module directory.
+  The [pinned revision](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains/tree/9bea29cbf9a3f370c48ce2b32ffcb65ba19aeae0)
+  includes the [WarpOS toolchain](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains/pull/32),
+  [MorphOS SDK search paths](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains/pull/33)
+  and [AmigaOS 4 runtime selection](https://github.com/AmigaPorts/AmigaCMakeCrossToolchains/pull/34).
+  When updating the pin, test C++ and zlib on all four targets, PowerSDL
+  on MorphOS and SDL, SDL2 and MiniGL with the default AmigaOS 4 Newlib.
 - The platform scripts have been replaced by the regular SDK recipes.
   Update [zlib](https://github.com/madler/zlib/releases) for all targets in
   [default-archives](default-archives). Classic [SDL](https://github.com/AmigaPorts/SDL_old/tree/eb484f4a1b70257f962c295647ad262c8257c1dd)
