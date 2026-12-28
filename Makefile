@@ -2042,7 +2042,7 @@ libgcc: $(BUILD)/gcc/_libgcc_done
 
 ifneq (,$(PPC_TARGET))
 ifeq ($(TARGET),ppc-warpos)
-  GCC_TARGET_LIBS := libgcc libstdc++-v3 libobjc
+  GCC_TARGET_LIBS := libstdc++-v3 libobjc
   # GCC does not configure libatomic for WarpOS.
   GCC_TARGET_PREREQ += $(BUILD)/newlib/_done
   GCC_TARGET_PREREQ += $(wildcard $(PROJECTS)/gcc/libgcc/config/rs6000/gthr-warpos.[ch] $(PROJECTS)/gcc/libgcc/config/rs6000/tramp.S)
@@ -2055,16 +2055,16 @@ ifeq ($(TARGET),ppc-warpos)
 	$(if $(filter %/newlib/_done %/gthr-warpos.h,$?),rm -rf $(BUILD)/gcc/$(TARGET)/libstdc++-v3)
 	# Old SDK archives in an existing prefix shadow the compiler's libraries.
 	rm -f $(PREFIX)/$(TARGET)/lib/{libstdc++,libsupc++}.a
-endif
-	$(L0)"make libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(addprefix all-target-,$(GCC_TARGET_LIBS)) $(L2)
-	$(L0)"install libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(addprefix install-target-,$(GCC_TARGET_LIBS)) $(L2)
-ifeq ($(TARGET),ppc-warpos)
-	# The WarpOS driver names libgccwos.a explicitly, including in -nostartfiles links.
+	# The driver needs libgccwos.a for the libobjc and libstdc++ configure link tests.
+	$(L0)"make target libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) all-target-libgcc $(L2)
+	$(L0)"install target libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) install-target-libgcc $(L2)
 	install -m 644 $(PREFIX)/lib/gcc/$(TARGET)/$(GCC_DIR_VERSION)/libgcc.a $(PREFIX)/$(TARGET)/lib/libgccwos.a
 endif
 ifeq ($(THREADS),warpos)
 	test "$$($(TARGET_AR_FOR_BUILD) t $(PREFIX)/$(TARGET)/lib/libgccwos.a | grep -Fxc gthr-warpos.o)" = 1
 endif
+	$(L0)"make target libraries"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(addprefix all-target-,$(GCC_TARGET_LIBS)) $(L2)
+	$(L0)"install target libraries"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(addprefix install-target-,$(GCC_TARGET_LIBS)) $(L2)
 	echo "done" >$@
 else
 # libstdc++ is built without dependency tracking (no-dependencies in its
