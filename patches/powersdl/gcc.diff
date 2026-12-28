@@ -1,16 +1,16 @@
 The source archive omits Makefile.global. The wrapper supplies CC and AR.
 Match the constructor return type in constructor.h and drop an alias for
 a destructor that is neither defined in the source nor exported by the SDK.
---- a/Makefile
-+++ b/Makefile
+--- a/SDL/MorphOS/Makefile
++++ b/SDL/MorphOS/Makefile
 @@ -5,5 +5,2 @@
 -ROOTPATH=../../../../../
 -include $(ROOTPATH)Makefile.global
 -
  TARGET  = powersdl.library
  CDEFS   = -DAROS_ALMOST_COMPATIBLE -DBUILD_BASEREL_LIBRARY
---- a/sdl-startup.c
-+++ b/sdl-startup.c
+--- a/SDL/MorphOS/sdl-startup.c
++++ b/SDL/MorphOS/sdl-startup.c
 @@ -28,4 +28,3 @@
 -void _INIT_4_PowerSDLBase(void) __attribute__((alias("__CSTP_init_PowerSDLBase")));
 +int _INIT_4_PowerSDLBase(void) __attribute__((alias("__CSTP_init_PowerSDLBase")));

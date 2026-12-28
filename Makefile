@@ -942,11 +942,18 @@ ifneq ($(TARGET),ppc-warpos)
 	    -x c - -lSDL -o "$(CHECK_DIR)/hello-sdl"
 endif
 ifeq ($(TARGET),ppc-morphos)
-	# libnix rejects the old PowerSDL startup objects without an SDK identifier.
-	@set -e; for model in '' -mresident32; do \
+	# Force one stub from each add-on into the link. A resident link can
+	# succeed with the flat archive, so check the selected multilib too.
+	@set -e; for crt in ixemul libnix newlib; do for model in '' -mresident32; do \
+	  dir=$$($(CHECK_CC) -mclib=$$crt $$model -print-multi-directory); \
 	  printf '%s\n' '#include <SDL/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
-	    $(CHECK_CC) -noixemul $$model -x c - -lSDL -o "$(CHECK_DIR)/hello-sdl-libnix$$model"; \
-	done
+	    $(CHECK_CC) -mclib=$$crt $$model -x c - -Wl,-Map,"$(CHECK_DIR)/sdl.map" \
+	      -Wl,-u,pixelColor,-u,IMG_Load,-u,Mix_OpenAudio,-u,SDLNet_Init,-u,Sound_Init,-u,TTF_Init,-u,SMPEG_play \
+	      $(addprefix -l,$(POWERSDL_ADDONS)) -lSDL -o "$(CHECK_DIR)/hello-sdl-$$crt$$model"; \
+	  if test -n "$$model"; then for name in SDL $(POWERSDL_ADDONS); do \
+	    grep -Fq "/lib/$$dir/lib$$name.a(" "$(CHECK_DIR)/sdl.map"; \
+	  done; fi; \
+	done; done
 endif
 ifeq ($(TARGET),ppc-amigaos)
 	@printf '%s\n' '#include <SDL2/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
@@ -2460,22 +2467,52 @@ $(filter-out sdk-powersdl,$(SDKS)): sdk-%: sdk/%.sdk $(SDK_PREREQ) | $(LHA_PRERE
 	$(call install-sdk,$*)
 
 ifeq ($(TARGET),ppc-morphos)
-POWERSDL_SRC := $(BUILD)/sdk/powersdl_src/source/SDL/MorphOS
-sdk-powersdl: sdk/powersdl.sdk $(SDK_PREREQ) libgcc $(POWERSDL_SRC)/Makefile
+POWERSDL_SRC := $(BUILD)/sdk/powersdl_src/source
+POWERSDL_ADDONS := SDL_gfx SDL_image SDL_mixer SDL_net SDL_sound SDL_ttf smpeg
+POWERSDL_LIBS := $(addsuffix .a,$(addprefix lib,SDL $(POWERSDL_ADDONS)))
+sdk-powersdl: sdk/powersdl.sdk $(SDK_PREREQ) libgcc $(POWERSDL_SRC)/SDL/MorphOS/Makefile
 	$(call install-sdk,powersdl)
-	$(L0)"make PowerSDL"$(L1) $(MAKE) -C $(POWERSDL_SRC) \
+	$(L0)"make PowerSDL"$(L1) $(MAKE) -C $(POWERSDL_SRC)/SDL/MorphOS \
 	  CC="$(TARGET)-gcc -std=gnu11 -fcommon" AR=$(TARGET)-ar \
 	  lib/libSDL.a lib/libb32/libSDL.a lib/libb32/libSDL-nc.a $(L2)
-	mkdir -p $(PREFIX)/$(TARGET)/lib/libb32
-	install -m 644 $(POWERSDL_SRC)/lib/libSDL.a $(PREFIX)/$(TARGET)/lib/
-	install -m 644 $(POWERSDL_SRC)/lib/libb32/libSDL{,-nc}.a $(PREFIX)/$(TARGET)/lib/libb32/
+	# The add-on FDs use sysv,r12base. Use the same glue generator as upstream.
+	$(L0)"make PowerSDL add-ons"$(L1) set -e; cd $(POWERSDL_SRC); \
+	  inc=$(PREFIX)/$(TARGET)/os-include; export AS=$(TARGET)-as AR=$(TARGET)-ar; \
+	  for name in $(POWERSDL_ADDONS); do \
+	    base=powersdl_$${name#SDL_}; clib=$$inc/clib/$${base}_protos.h; \
+	    case $$name in \
+	      SDL_sound) src=SDL_sound/MorphOS/libSDL_sound.c ;; \
+	      smpeg) src=smpeg/MorphOS/libsmpeg.c; base=smpeg; clib=smpeg/MorphOS/include/clib/smpeg_protos_real.h ;; \
+	      *) src=$$name/morphos/lib$${name}shared.c ;; \
+	    esac; \
+	    for mode in gluelib brelgluelib; do \
+	      dir=SDL/MorphOS/lib; flags=; \
+	      if test "$$mode" = brelgluelib; then dir=$$dir/libb32; flags=-mresident32; fi; \
+	      perl ../Development/gg/bin/cvinclude.pl --fd="$$inc/fd/$${base}_lib.fd" \
+	        --clib="$$clib" --$$mode="$$dir/lib$$name.a"; \
+	      test -s "$$dir/lib$$name.a"; \
+	      $(TARGET)-gcc -std=gnu11 -noixemul -mcpu=750 -Os -fcommon $$flags -I"$$inc/SDL" -c "$$src" -o "$$dir/$$name.o"; \
+	      $(TARGET)-ar rs "$$dir/lib$$name.a" "$$dir/$$name.o"; \
+	    done; \
+	  done $(L2)
+	cd $(POWERSDL_SRC)/SDL/MorphOS/lib && install -m 644 $(POWERSDL_LIBS) $(PREFIX)/$(TARGET)/lib/
+	install -m 644 $(POWERSDL_SRC)/SDL/MorphOS/lib/libsmpeg.a $(PREFIX)/$(TARGET)/lib/libnix/
+	set -e; cd $(POWERSDL_SRC)/SDL/MorphOS/lib/libb32; \
+	  for dir in $(PREFIX)/$(TARGET)/lib/libb32{,/libnix,/newlib}; do \
+	    mkdir -p "$$dir"; install -m 644 $(POWERSDL_LIBS) libSDL-nc.a "$$dir/"; \
+	  done
 
-$(POWERSDL_SRC)/Makefile: $(DOWNLOAD)/$(powersdl_ARCHIVE) $(wildcard patches/powersdl/*.diff) scripts/sdk-patch | $(LHA_PREREQ)
+$(POWERSDL_SRC)/SDL/MorphOS/Makefile: $(DOWNLOAD)/$(powersdl_ARCHIVE) $(DOWNLOAD)/$(ppc-morphos_ARCHIVE) $(wildcard patches/powersdl/*.diff) scripts/sdk-patch | $(LHA_PREREQ)
 	rm -rf $(BUILD)/sdk/powersdl_src
 	mkdir -p $(BUILD)/sdk
 	$(L0)"unpack PowerSDL"$(L1) cd $(BUILD)/sdk && $(LHA_FOR_BUILD) xf $(abspath $<) \
-	  'powersdl_src/source/SDL/MorphOS/*' 'powersdl_src/source/SDL/include/*' $(L2)
-	scripts/sdk-patch $(@D) $(wildcard patches/powersdl/*.diff)
+	  'powersdl_src/source/SDL/MorphOS/*' 'powersdl_src/source/SDL/include/*' \
+	  'powersdl_src/source/SDL_*/morphos/libSDL_*shared.c' 'powersdl_src/source/SDL_sound/MorphOS/libSDL_sound.c' \
+	  'powersdl_src/source/smpeg/MorphOS/libsmpeg.c' 'powersdl_src/source/smpeg/MorphOS/include/clib/smpeg_protos_real.h' $(L2)
+	# Keep the publisher's generator and its Perl dependency in the build tree.
+	cd $(BUILD)/sdk/powersdl_src && $(LHA_FOR_BUILD) pq $(word 2,$^) morphossdk/sdk.pack | \
+	  tar -xJf - Development/gg/bin/cvinclude.pl Development/gg/bin/Tie/IxHash.pm
+	scripts/sdk-patch $(POWERSDL_SRC) $(wildcard patches/powersdl/*.diff)
 	touch $@
 endif
 

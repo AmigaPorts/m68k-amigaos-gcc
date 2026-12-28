@@ -281,11 +281,16 @@ generation, as in [AmiSSL](patches/amissl/), [Render](patches/render/) and
   and [SDL2](https://github.com/AmigaPorts/SDL/releases) in [sdl2.sdk](sdk/sdl2.sdk).
 - For MorphOS, update the [PowerSDL SDK](sdk/powersdl.sdk) and the matching
   [PowerSDL sources](https://aminet.net/package/util/libs/powersdl_src) in
-  [default-archives](default-archives) together. The SDK supplies headers,
-  tools and add-ons. `make sdk-powersdl` uses the MorphOS Development Team’s
-  `sdl-startup.c` and `libSDLstubs.c` to build the link libraries with the
-  installed SDK. Recheck [the patch](patches/powersdl/gcc.diff) against the
-  upstream Makefile and constructor aliases when updating.
+  [default-archives](default-archives) together. The PowerSDL SDK supplies
+  headers, FD files and tools. `make sdk-powersdl` builds the MorphOS
+  Development Team’s `sdl-startup.c` and `libSDLstubs.c` and the startup
+  code for the six SDL add-ons and SMPEG. For their flat and base-relative
+  stubs, extract `Development/gg/bin/cvinclude.pl` and `Tie/IxHash.pm` from
+  the MorphOS SDK’s `sdk.pack`. The generator credits [Emmanuel Lesueur](#morphos),
+  [Sigbjørn Skjæret](https://github.com/CISC) and [Harry Sintonen](https://github.com/piru).
+  SMPEG needs `smpeg_protos_real.h` from the source archive.
+  Recheck [the patches](patches/powersdl) against the upstream Makefile
+  and constructor aliases when updating.
 - Update each version, URL and SHA-256 together. Run `make all-sdk zlib` and `make check-package`
   for the selected target. Docker uses the same prefix.
 - For a precedent for installing the system SDK after unpacking, see the
