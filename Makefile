@@ -528,7 +528,7 @@ help:
 	echo
 	echo "make all                 build and install all"
 	echo "make all-dist            all, plus what the release packages add: sdks, vbcc, vlink, zlib, libpng, flexcat"
-	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library or newlib.library)"
+	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library)"
 	echo "make m68k-amigaos-native build all and the sdks to run on AmigaOS, with this toolchain, into NATIVE_PREFIX"
 	echo "make m68k-amigaos-native-lha  package them as an .lha archive"
 	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libnix, ixemul, ixemul-full, libgcc, clib2, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
@@ -536,6 +536,7 @@ help:
 	echo "make clean-<target>      remove the target's build folder"
 	echo "make package             package the prefix folder for the destination host"
 	echo "make package-lha         package the prefix folder as an .lha archive"
+	echo "make newlib.library      build the optional shared Newlib for m68k (included in all)"
 	echo "make volamos             install the volamos simulator used by the testsuite, as all does"
 	echo "make check               run the pre-release tests (doc/testing.md)"
 	echo "make check-fast          run the quick tests; with check-gcc-fast, what CI runs on every build"
@@ -1831,6 +1832,14 @@ $(PROJECTS)/aros-stuff/pthreads/Makefile:
 NEWLIB_CFLAGS ?= $(CFLAGS_FOR_TARGET)
 NEWLIB_CXXFLAGS ?= $(NEWLIB_CFLAGS) -fno-exceptions -fno-rtti
 
+ifeq ($(TARGET),m68k-amigaos)
+all: newlib.library
+NEWLIB_LIBRARY_MAKE = $(MAKE) -C $(BUILD)/newlib -f $(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/Makefile.library PREFIX=$(PREFIX)
+.PHONY: newlib.library
+newlib.library: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/_done
+	$(L0)"make newlib.library"$(L1) $(NEWLIB_LIBRARY_MAKE) install $(L2)
+endif
+
 NEWLIB_CONFIG := CC=$(TARGET)-gcc CXX=$(TARGET)-g++
 ifneq (,$(HOST))
   # A Canadian-cross build inherits HOST binutils from the environment.  Newlib
@@ -1856,14 +1865,6 @@ $(BUILD)/newlib/newlib/libc.a: $(BUILD)/newlib/newlib/Makefile $(BUILD)/newlib/_
 	$(L0)"make newlib"$(L1) $(MAKE) -C $(BUILD)/newlib/newlib $(L2)
 	$(L0)"install newlib"$(L1) $(MAKE) -C $(BUILD)/newlib/newlib install $(L2)
 	@touch $@
-
-ifeq ($(TARGET),m68k-amigaos)
-all: newlib.library
-NEWLIB_LIBRARY_MAKE = $(MAKE) -C $(BUILD)/newlib -f $(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/Makefile.library PREFIX=$(PREFIX)
-.PHONY: newlib.library
-newlib.library: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/_done
-	$(L0)"make newlib.library"$(L1) $(NEWLIB_LIBRARY_MAKE) install $(L2)
-endif
 
 # newlib's headers in sys-include, after gcc's build put the amigaos copies
 # there.  Before configure as well as before the build: configure checks the
