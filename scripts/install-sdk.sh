@@ -15,6 +15,10 @@ case $target in
 		echo "See section 13 of AmigaOS 4.1 SDK.pdf in the SDK."
 		echo "https://www.hyperion-entertainment.com/index.php/downloads?file=137&view=details"
 		;;
+	ppc-warpos)
+		echo "The WarpOS SDK headers have individual copyright notices."
+		echo "https://aminet.net/package/dev/gcc/ppc-warpos-gcc"
+		;;
 	*) echo "Run the installer from an unpacked toolchain." >&2; exit 2 ;;
 esac
 echo "SDK for $target ($archive)"
@@ -64,6 +68,23 @@ dest=$prefix/$target
 		rsync -a --no-group Development/Frameworks/include/ Development/gg/os-include/
 		mkdir -p "$dest"
 		rsync -a --no-group --ignore-existing Development/gg/{include,includestd,os-include,ppc-morphos/lib} "$dest/"
+	elif [[ $target == ppc-warpos ]]; then
+		"$lha" xf "$archive" ppc-warpos-gcc.tar
+		tar xf ppc-warpos-gcc.tar gg/ppc-warpos
+		cat > timer.h.diff <<'PATCH'
+@TIMER_PATCH@
+PATCH
+		if [[ -n ${SDK_PATCH_TOOL:-} ]]; then
+			"$SDK_PATCH_TOOL" gg/ppc-warpos "$tmp/timer.h.diff"
+			# Keep the old archives in the build tree for check-warpos-libs.
+			rsync -am --no-group --include='*/' --include='*.a' --exclude='*' gg/ "$prefix/gg/"
+		else
+			patch -d gg/ppc-warpos -p1 < timer.h.diff
+		fi
+		mkdir -p "$dest"
+		rsync -a --no-group --ignore-existing --exclude=/newlib/include/c++ --include='*/' \
+			--include='*.h' --include='*.hxx' --include='*.i' --include='*.fd' --exclude='*' \
+			gg/ppc-warpos/ "$dest/"
 	else
 		parts=(base execsg_sdk-54.32 newlib-53.87 MUI-5.0)
 		"$lha" xf "$archive" SDK_Install/{base,execsg_sdk-54.32,newlib-53.87,MUI-5.0}.lha

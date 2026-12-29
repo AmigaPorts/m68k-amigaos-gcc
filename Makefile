@@ -777,7 +777,7 @@ PACKAGE_LHA ?= lha
 PACKAGE_ROOT := $(dir $(abspath $(PREFIX)))
 PACKAGE_DIR := $(notdir $(abspath $(PREFIX)))
 WITH_SDK ?= 0
-ifneq (,$(filter ppc-amigaos ppc-morphos,$(TARGET)))
+ifneq (,$(PPC_TARGET))
   SDK_INSTALLER := $(BUILD)/ndk-include/install-sdk.sh
   ifneq ($(WITH_SDK),1)
     PACKAGE_ROOT := $(BUILD)/package
@@ -1858,28 +1858,23 @@ endif
 ndk: $(BUILD)/ndk-include_ndk
 
 ifeq ($(TARGET),ppc-warpos)
-$(BUILD)/ndk-include_ndk: patches/ppc-warpos/os-includeppc/devices/timer.h.diff scripts/sdk-patch
+  TIMER_PATCH := patches/ppc-warpos/os-includeppc/devices/timer.h.diff
+$(BUILD)/ndk-include_ndk: $(TIMER_PATCH) scripts/sdk-patch
 endif
 
-$(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha $(if $(SDK_INSTALLER),scripts/install-sdk.sh default-archives) | $(PREFIX_STAMP) $(LHA_PREREQ)
+$(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha scripts/install-sdk.sh default-archives | $(PREFIX_STAMP) $(LHA_PREREQ)
 	mkdir -p $(BUILD)/ndk-include $(PREFIX)/$(TARGET)
-ifeq ($(TARGET),ppc-warpos)
-	$(L0)"unpack $(TARGET) sdk"$(L1) cd $(BUILD)/ndk-include && \
-	  $(LHA_FOR_BUILD) xf $< ppc-warpos-gcc.tar && \
-	  tar xf ppc-warpos-gcc.tar gg/ppc-warpos && \
-	  $(CURDIR)/scripts/sdk-patch gg/ppc-warpos $(abspath $(filter %.diff,$^)) && \
-	  rsync -a --no-group --exclude=/newlib/include/c++ --include='*/' \
-	  --include='*.h' --include='*.hxx' --include='*.i' --include='*.fd' --exclude='*' \
-	  gg/ppc-warpos/ $(PREFIX)/$(TARGET)/ $(L2)
-else
 	# Keep a clean copy of the publisher's files for packaging. Use the same
 	# extraction rules in the build and in the standalone installer.
-	awk '/^@SDK@$$/ {print "$(TARGET) $($(TARGET)_ARCHIVE) $($(TARGET)_SHA256) $(firstword $($(TARGET)_URLS))"; next} {print}' scripts/install-sdk.sh > $(SDK_INSTALLER)
+	awk -v timer="$(TIMER_PATCH)" '\
+	  /^@SDK@$$/ {print "$(TARGET) $($(TARGET)_ARCHIVE) $($(TARGET)_SHA256) $(firstword $($(TARGET)_URLS))"; next} \
+	  /^@TIMER_PATCH@$$/ {if (timer) while ((getline line < timer) > 0) print line; next} \
+	  {print}' scripts/install-sdk.sh > $(SDK_INSTALLER)
 	chmod +x $(SDK_INSTALLER)
 	rm -rf $(BUILD)/ndk-include/$(TARGET)
-	$(L0)"unpack $(TARGET) sdk"$(L1) LHA_FOR_BUILD="$(LHA_FOR_BUILD)" $(SDK_INSTALLER) --accept-license "$<" && \
+	$(L0)"unpack $(TARGET) sdk"$(L1) LHA_FOR_BUILD="$(LHA_FOR_BUILD)" \
+	  SDK_PATCH_TOOL="$(CURDIR)/scripts/sdk-patch" $(SDK_INSTALLER) --accept-license "$<" && \
 	  rsync -a --no-group $(BUILD)/ndk-include/$(TARGET)/ $(PREFIX)/$(TARGET)/ $(L2)
-endif
 	echo "done" >$@
 else
 NDK_INCLUDE = $(shell find 2>/dev/null $(PROJECTS)/$(NDK_FOLDER_NAME_H) -type f)

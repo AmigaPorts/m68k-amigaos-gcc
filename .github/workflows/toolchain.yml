@@ -389,7 +389,7 @@ jobs:
             tar -xJf "$PACKAGE" -C "$RUNNER_TEMP"
             check_prefix="$RUNNER_TEMP/${PREFIX##*/}"
             case "$TARGET:$WITH_SDK" in
-              ppc-amigaos:0|ppc-morphos:0)
+              ppc-amigaos:0|ppc-morphos:0|ppc-warpos:0)
                 # Check the distribution before restoring the SDK for the link tests.
                 test -x "$check_prefix/install-sdk.sh"
                 sdk="$(make -s print-BUILD)/ndk-include/$TARGET"

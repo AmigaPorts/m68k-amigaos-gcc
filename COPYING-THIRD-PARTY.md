@@ -60,7 +60,7 @@ package or container image. Individual components have their own terms.
   Computer GmbH (1998). The [compiler patches](https://github.com/DvdBoon/ppc-warpos-gcc)
   are a separate source from the SDK archive.
 
-The MorphOS and AmigaOS 4 tarballs supply a [local installer](README.md#amigaos-4-and-morphos-downloads).
+All three PowerPC tarballs supply a [local installer](README.md#powerpc-downloads).
 Docker images and local builds contain the development kits. Acceptance of
 the SDK terms for installation does not itself grant redistribution rights.
 The [additional SDKs](sdk/) are subject to their own licenses.

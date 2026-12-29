@@ -89,7 +89,7 @@ and individual patch headers when refreshing the port.
 |---|---|
 | Compiler and assembler/linker | [default-repos](default-repos) selects [GCC amiga16.2](https://github.com/AmigaPorts/gcc/tree/amiga16.2) and [binutils-gdb amiga-2.47](https://github.com/AmigaPorts/binutils-gdb/tree/amiga-2.47). The target changes live in those repositories. |
 | Host tools | [sfdc and fd2sfd](https://github.com/AmigaPorts/sfdc), [fd2pragma](https://github.com/AmigaPorts/fd2pragma), [FlexCat](https://github.com/AmigaPorts/flexcat) and [lha](https://github.com/AmigaPorts/lha) also come from `default-repos`. |
-| Base SDKs, WarpOS_Ports and clib4 | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target. For MorphOS and AmigaOS 4, [install-sdk.sh](scripts/install-sdk.sh) unpacks it in both the build and the downloaded toolchain. |
+| Base SDKs, WarpOS_Ports and clib4 | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target. For all three PowerPC targets, [install-sdk.sh](scripts/install-sdk.sh) unpacks it in both the build and the downloaded toolchain. |
 | C runtimes | See [runtime sources](#runtime-sources) and the [compiler options](doc/build.md#c-runtime-selection). |
 | Additional SDKs | [sdk/](sdk/) contains the URLs, checksums, target lists and installation rules. `BUNDLED_SDKS` in the Makefile lists what each platform kit already supplies. See [SDK coverage](doc/build.md#beyond-make-all). |
 | Release sources | [Release engineering](doc/releng.md) describes the module tags. Check the installed `.manifest` for the actual module commits and the matching wrapper tag for archive and submodule pins. |

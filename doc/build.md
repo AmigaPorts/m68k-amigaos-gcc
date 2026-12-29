@@ -213,7 +213,7 @@ separately.
 
 The build downloads and checks the archives listed in `default-archives`.
 Local builds install the SDK into the prefix. See [packaging](package.md)
-for the AmigaOS 4 and MorphOS installer and the `WITH_SDK=1` option.
+for the PowerPC SDK installer and the `WITH_SDK=1` option.
 
 ## Beyond `make all`
 

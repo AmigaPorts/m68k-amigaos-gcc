@@ -13,7 +13,7 @@ Each target uses its own installation prefix and SDK.
 See the [PowerPC credits](SOURCES.md#credits) for the people behind the ports
 and the [source guide](SOURCES.md) for upstream patches, SDKs and update instructions.
 
-## AmigaOS 4 and MorphOS downloads
+## PowerPC downloads
 
 **Run this once from the unpacked toolchain directory, next to `bin/`, before compiling.**
 
@@ -24,17 +24,19 @@ and the [source guide](SOURCES.md) for upstream patches, SDKs and update instruc
 The [MorphOS Team](https://www.morphos-team.net/sdk/index.html) requires
 permission to distribute its system headers separately. The [AmigaOS 4 SDK](https://www.hyperion-entertainment.com/index.php/downloads?file=137&view=details)
 also lacks a blanket redistribution grant for the extracted files.
+The [WarpOS archive](https://aminet.net/package/dev/gcc/ppc-warpos-gcc)
+specifies distribution through Aminet.
 For these [licensing reasons](COPYING-THIRD-PARTY.md#powerpc-sdk-redistribution),
-both tarballs leave out the base SDK. The installer asks you to accept the
+all three PowerPC tarballs leave out the base SDK. The installer asks you to accept the
 terms, downloads the right SDK from its publisher and verifies its SHA-256.
 It needs Bash, curl, rsync, tar with xz support and either sha256sum or shasum.
-The toolchain supplies LHa.
+WarpOS also needs `patch` for the SDK timer header. The toolchain supplies LHa.
 
 For CI, use `./install-sdk.sh --accept-license` if you accept the SDK terms.
 You can also pass the path to a cached SDK archive as the last argument.
 Source builds and Docker images already install the SDK. To include it in
 a [local package](doc/package.md), use `make package TARGET=ppc-morphos WITH_SDK=1`
-or substitute `ppc-amigaos`.
+or substitute `ppc-amigaos` or `ppc-warpos`.
 
 ## Bundled tools
 
