@@ -209,6 +209,8 @@ records patch order and adds the relocatable prefix patch.
   Keep the [SDK timer patch](patches/ppc-warpos/os-includeppc/devices/timer.h.diff)
   in sync with [Hedeon’s signed timeval fields](https://github.com/DvdBoon/Newlib_WarpOS/commit/524dcca283e3bbfe3ffc2326b8895921a440ee93).
   Check both header orders before dropping the patch on an SDK update.
+  The [powerpc/ header patches](patches/ppc-warpos/os-includeppc/powerpc) follow the headers of
+  the original WarpOS. Drop them when the SDK archive has the same values.
   Compare the build flags and checks with [Makefile.startup](https://github.com/DvdBoon/Newlib_WarpOS/blob/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c/Makefile.startup).
   Run `make TARGET=ppc-warpos update-newlib` and `make TARGET=ppc-warpos newlib`.
   Check the 68k loader (`wosstart68k.o`) for code relocations to

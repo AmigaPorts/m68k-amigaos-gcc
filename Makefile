@@ -970,6 +970,12 @@ ifeq ($(TARGET),ppc-warpos)
 	    'time_t *seconds = &t.tv_secs;' 'suseconds_t *micros = &t.tv_micro;' | \
 	    $(CHECK_CXX) -std=c++17 -include "$$first" -fsyntax-only -x c++ -; \
 	done
+	# WarpOS has a private tag between TASKATTR_BAT and TASKATTR_NICE.
+	@printf '%s\n' '#include <powerpc/powerpc.h>' '#include <powerpc/tasksPPC.h>' \
+	  '_Static_assert(TASKATTR_NICE == TASKATTR_BAT + 2, "TASKATTR_NICE");' \
+	  '_Static_assert(TASKATTR_NOTIFYMSG == TASKATTR_NICE + 3, "TASKATTR_NOTIFYMSG");' \
+	  '_Static_assert(FPF_ENABLEALL == 0x1f, "FPF_ENABLEALL");' | \
+	  $(CHECK_CC) -fsyntax-only -x c -
 	# Both explicit and CPU-implied soft float would call the wrong runtime ABI.
 	@set -e; for flag in -msoft-float -mcpu=405; do \
 	  if LC_ALL=C $(CHECK_CC) $$flag -fsyntax-only "$(CHECK_DIR)/runtime.c" 2>"$(CHECK_DIR)/float.log"; then \
@@ -1858,17 +1864,18 @@ endif
 ndk: $(BUILD)/ndk-include_ndk
 
 ifeq ($(TARGET),ppc-warpos)
-  TIMER_PATCH := patches/ppc-warpos/os-includeppc/devices/timer.h.diff
-$(BUILD)/ndk-include_ndk: $(TIMER_PATCH) scripts/sdk-patch
+  SDK_PATCHES := $(sort $(shell find patches/ppc-warpos -type f -name '*.diff'))
+$(BUILD)/ndk-include_ndk: $(SDK_PATCHES) scripts/sdk-patch
 endif
 
 $(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha scripts/install-sdk.sh default-archives | $(PREFIX_STAMP) $(LHA_PREREQ)
 	mkdir -p $(BUILD)/ndk-include $(PREFIX)/$(TARGET)
 	# Keep a clean copy of the publisher's files for packaging. Use the same
 	# extraction rules in the build and in the standalone installer.
-	awk -v timer="$(TIMER_PATCH)" '\
+	awk -v patches="$(SDK_PATCHES)" '\
 	  /^@SDK@$$/ {print "$(TARGET) $($(TARGET)_ARCHIVE) $($(TARGET)_SHA256) $(firstword $($(TARGET)_URLS))"; next} \
-	  /^@TIMER_PATCH@$$/ {if (timer) while ((getline line < timer) > 0) print line; next} \
+	  /^@SDK_PATCHES@$$/ {n = split(patches, file, " "); \
+	    for (i = 1; i <= n; i++) while ((getline line < file[i]) > 0) print line; next} \
 	  {print}' scripts/install-sdk.sh > $(SDK_INSTALLER)
 	chmod +x $(SDK_INSTALLER)
 	rm -rf $(BUILD)/ndk-include/$(TARGET)

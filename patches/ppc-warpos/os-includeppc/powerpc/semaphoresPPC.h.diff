@@ -1,0 +1,12 @@
+--- a/os-includeppc/powerpc/semaphoresPPC.h
++++ b/os-includeppc/powerpc/semaphoresPPC.h
+@@ -23,4 +23,9 @@
+ #define ATTEMPT_SUCCESS   -1
+ #define ATTEMPT_FAILURE   0
+ 
++/* status returned by AddUniqueSemaphorePPC */
++
++#define UNISEM_SUCCESS    -1
++#define UNISEM_NOTUNIQUE  0
++
+ #endif

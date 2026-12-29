@@ -71,15 +71,15 @@ dest=$prefix/$target
 	elif [[ $target == ppc-warpos ]]; then
 		"$lha" xf "$archive" ppc-warpos-gcc.tar
 		tar xf ppc-warpos-gcc.tar gg/ppc-warpos
-		cat > timer.h.diff <<'PATCH'
-@TIMER_PATCH@
+		cat > headers.diff <<'PATCH'
+@SDK_PATCHES@
 PATCH
 		if [[ -n ${SDK_PATCH_TOOL:-} ]]; then
-			"$SDK_PATCH_TOOL" gg/ppc-warpos "$tmp/timer.h.diff"
+			"$SDK_PATCH_TOOL" gg/ppc-warpos "$tmp/headers.diff"
 			# Keep the old archives in the build tree for check-warpos-libs.
 			rsync -am --no-group --include='*/' --include='*.a' --exclude='*' gg/ "$prefix/gg/"
 		else
-			patch -d gg/ppc-warpos -p1 < timer.h.diff
+			patch -d gg/ppc-warpos -p1 < headers.diff
 		fi
 		mkdir -p "$dest"
 		rsync -a --no-group --ignore-existing --exclude=/newlib/include/c++ --include='*/' \
