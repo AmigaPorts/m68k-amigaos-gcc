@@ -962,6 +962,14 @@ ifeq ($(TARGET),ppc-amigaos)
 	  $(CHECK_CC) -x c - -lGL -o "$(CHECK_DIR)/hello-minigl"
 endif
 ifeq ($(TARGET),ppc-warpos)
+	# The SDK and Newlib must agree on timeval in either include order.
+	@set -e; for first in devices/timer.h sys/time.h; do \
+	  printf '%s\n' '#include <devices/timer.h>' '#include <sys/time.h>' \
+	    'static_assert(sizeof(struct timeval) == 8);' \
+	    'struct timeval t = { -1, 0 };' \
+	    'time_t *seconds = &t.tv_secs;' 'suseconds_t *micros = &t.tv_micro;' | \
+	    $(CHECK_CXX) -std=c++17 -include "$$first" -fsyntax-only -x c++ -; \
+	done
 	# Both explicit and CPU-implied soft float would call the wrong runtime ABI.
 	@set -e; for flag in -msoft-float -mcpu=405; do \
 	  if LC_ALL=C $(CHECK_CC) $$flag -fsyntax-only "$(CHECK_DIR)/runtime.c" 2>"$(CHECK_DIR)/float.log"; then \
@@ -1849,12 +1857,17 @@ endif
 .PHONY: ndk
 ndk: $(BUILD)/ndk-include_ndk
 
+ifeq ($(TARGET),ppc-warpos)
+$(BUILD)/ndk-include_ndk: patches/ppc-warpos/os-includeppc/devices/timer.h.diff scripts/sdk-patch
+endif
+
 $(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha $(if $(SDK_INSTALLER),scripts/install-sdk.sh default-archives) | $(PREFIX_STAMP) $(LHA_PREREQ)
 	mkdir -p $(BUILD)/ndk-include $(PREFIX)/$(TARGET)
 ifeq ($(TARGET),ppc-warpos)
 	$(L0)"unpack $(TARGET) sdk"$(L1) cd $(BUILD)/ndk-include && \
 	  $(LHA_FOR_BUILD) xf $< ppc-warpos-gcc.tar && \
 	  tar xf ppc-warpos-gcc.tar gg/ppc-warpos && \
+	  $(CURDIR)/scripts/sdk-patch gg/ppc-warpos $(abspath $(filter %.diff,$^)) && \
 	  rsync -a --no-group --exclude=/newlib/include/c++ --include='*/' \
 	  --include='*.h' --include='*.hxx' --include='*.i' --include='*.fd' --exclude='*' \
 	  gg/ppc-warpos/ $(PREFIX)/$(TARGET)/ $(L2)

@@ -1,0 +1,25 @@
+--- a/os-includeppc/devices/timer.h
++++ b/os-includeppc/devices/timer.h
+@@ -27,15 +27,17 @@
+
+ #define TIMERNAME	"timer.device"
+
+-#if !defined(_SYS_TIME_H_) && !defined(_SYS__TIMEVAL_H_)
++#if !defined(_SYS_TIME_H_) && !defined(_SYS__TIMEVAL_H_) && !defined(_TIMEVAL_DEFINED)
++#define _TIMEVAL_DEFINED
++/* The same structure as in newlib's sys/_timeval.h: timersub() and other
++   code for the POSIX names needs signed fields. */
+ struct timeval {
+-    ULONG tv_secs;
+-   ULONG tv_micro;
++    LONG tv_sec;
++    LONG tv_usec;
+ };
+-#else
++#endif
+ #define tv_secs  tv_sec
+ #define tv_micro tv_usec
+-#endif
+
+ struct EClockVal {
+     ULONG ev_hi;

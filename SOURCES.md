@@ -202,6 +202,13 @@ records patch order and adds the relocatable prefix patch.
   Port changes from `startup/`, `libgloss/` and the target headers into
   `newlib/libc/sys/warpos/` in AmigaPorts/newlib-cygwin. Review changes
   to generic Newlib separately, especially stdio, environment and locking.
+  Port the [descriptor lifetime fixes](https://github.com/DvdBoon/Newlib_WarpOS/commit/4f1577b98b7dabf86f84471f3ade5f52299fb2f7)
+  together with the [fdopen and tmpfile follow-up](https://github.com/AmigaPorts/newlib-cygwin/pull/93#issuecomment-8166699090).
+  Compare [nonblocking sockets](https://github.com/DvdBoon/Newlib_WarpOS/commit/2bcaadc0eee6922e0e144cc18ed78a3585f8989f)
+  with the BSD error translation in `sys/warpos/bsdsocket.c`.
+  Keep the [SDK timer patch](patches/ppc-warpos/os-includeppc/devices/timer.h.diff)
+  in sync with [Hedeon’s signed timeval fields](https://github.com/DvdBoon/Newlib_WarpOS/commit/524dcca283e3bbfe3ffc2326b8895921a440ee93).
+  Check both header orders before dropping the patch on an SDK update.
   Compare the build flags and checks with [Makefile.startup](https://github.com/DvdBoon/Newlib_WarpOS/blob/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c/Makefile.startup).
   Run `make TARGET=ppc-warpos update-newlib` and `make TARGET=ppc-warpos newlib`.
   Check the 68k loader (`wosstart68k.o`) for code relocations to
