@@ -28,11 +28,11 @@ for base-relative addressing and Objective-C.
 MorphOS Team's GCC 9 and [Stefan “bebbo” Franke](https://github.com/bebbo)'s
 Amiga binutils. We ported his work to GCC 16.2 and binutils 2.47.
 
-- Van der Boon wrote the [WarpOS GCC target](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/warpos-target.patch)
-  and [adapted MorphOS gthr to WarpOS](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/warpos-gthr.patch).
+- Van der Boon wrote the [WarpOS GCC target](https://github.com/DvdBoon/ppc-warpos-gcc/blob/525b9c521e1307c911821ec72309ee1da49a9ef0/warpos-target.patch)
+  and [adapted MorphOS gthr to WarpOS](https://github.com/DvdBoon/ppc-warpos-gcc/blob/525b9c521e1307c911821ec72309ee1da49a9ef0/warpos-gthr.patch).
   He credits [Sebastian Bauer](https://github.com/sba1) for the earlier
   thread implementation he worked from.
-- His [binutils patches](https://github.com/DvdBoon/ppc-warpos-gcc/tree/691fea6c3b6956af4ea8ad0f327f3681133a65e8/binutils)
+- His [binutils patches](https://github.com/DvdBoon/ppc-warpos-gcc/tree/525b9c521e1307c911821ec72309ee1da49a9ef0/binutils)
   let GNU ld produce WarpOS Hunk executables directly. The Amiga Hunk
   backend also credits [Leonard Norrgård](https://github.com/vinsci) and
   [Stephan Thesing](https://github.com/AmigaPorts/binutils-gdb/blob/dda6e44f345eccc04d1ef1cd82c552535f6c02c6/bfd/amigaos.c#L1-L6).
@@ -161,6 +161,14 @@ r13/DREL relocations, `__saveds` and resident programs when updating.
 ## ppc-warpos
 
 Start with [DvdBoon/ppc-warpos-gcc](https://github.com/DvdBoon/ppc-warpos-gcc).
+Use [525b9c5](https://github.com/DvdBoon/ppc-warpos-gcc/tree/525b9c521e1307c911821ec72309ee1da49a9ef0) as the
+GCC 9 reference. It includes 15 binutils patches. Compare patches 13–15
+with [binutils #97](https://github.com/AmigaPorts/binutils-gdb/pull/97) for
+constructor order and partial links with `-r` and `-Ur`. Check the thread
+and runtime changes in [GCC #371](https://github.com/AmigaPorts/gcc/pull/371),
+[#373](https://github.com/AmigaPorts/gcc/pull/373) and
+[#374](https://github.com/AmigaPorts/gcc/pull/374) before importing fixes.
+
 At [691fea6c](https://github.com/DvdBoon/ppc-warpos-gcc/tree/691fea6c3b6956af4ea8ad0f327f3681133a65e8),
 both GCC patches, all 12 binutils patches and `Makefile.targetlibs` match the
 copies in [captain-amygdala/ppc-warpos-toolchain](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches).
@@ -168,8 +176,8 @@ Compare those trees before importing updates to avoid applying changes twice.
 The [reference build.sh](https://github.com/captain-amygdala/ppc-warpos-toolchain/blob/f6d35e340f774c8579ee95c87ee150ecc952c30f/build.sh)
 records patch order and adds the relocatable prefix patch.
 
-- Apply [warpos-gthr.patch](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/warpos-gthr.patch)
-  and [warpos-target.patch](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/warpos-target.patch)
+- Apply [warpos-gthr.patch](https://github.com/DvdBoon/ppc-warpos-gcc/blob/525b9c521e1307c911821ec72309ee1da49a9ef0/warpos-gthr.patch)
+  and [warpos-target.patch](https://github.com/DvdBoon/ppc-warpos-gcc/blob/525b9c521e1307c911821ec72309ee1da49a9ef0/warpos-target.patch)
   in that order when reproducing the GCC 9 MorphOS-based build. Compare
   the [relocatable prefix patch](https://github.com/captain-amygdala/ppc-warpos-toolchain/blob/f6d35e340f774c8579ee95c87ee150ecc952c30f/patches/gcc/warpos-relocatable-prefix.patch) separately.
   Skip `warpup-spec-mrelocatable.patch` for the native `ppc-warpos` driver.
@@ -177,7 +185,7 @@ records patch order and adds the relocatable prefix patch.
   to `-mrelocatable`.
   Compare with [GCC #364](https://github.com/AmigaPorts/gcc/pull/364). Keep the
   WarpOS driver independent of MorphOS DREL and the AmigaOS 4 ELF target.
-- [Numbered binutils patches](https://github.com/DvdBoon/ppc-warpos-gcc/tree/691fea6c3b6956af4ea8ad0f327f3681133a65e8/binutils)
+- [Numbered binutils patches](https://github.com/DvdBoon/ppc-warpos-gcc/tree/525b9c521e1307c911821ec72309ee1da49a9ef0/binutils)
   cover ELF input and Hunk output. Compare with [binutils #95](https://github.com/AmigaPorts/binutils-gdb/pull/95)
   and link the [upstream C and C++ examples](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/main/tests).
 - [Aminet ppc-warpos-gcc](https://aminet.net/package/dev/gcc/ppc-warpos-gcc)
@@ -188,7 +196,7 @@ records patch order and adds the relocatable prefix patch.
   GCC. Install the entire libgcc archive as `libgccwos.a`. Run
   `make TARGET=ppc-warpos check-package` to verify the two copies match.
   Compare [the GCC include paths](https://github.com/AmigaPorts/gcc/pull/369)
-  and [Makefile.targetlibs](https://github.com/DvdBoon/ppc-warpos-gcc/blob/691fea6c3b6956af4ea8ad0f327f3681133a65e8/Makefile.targetlibs).
+  and [Makefile.targetlibs](https://github.com/DvdBoon/ppc-warpos-gcc/blob/525b9c521e1307c911821ec72309ee1da49a9ef0/Makefile.targetlibs).
   Check for `R_PPC_ADDR32` relocations and reject
   `R_PPC_ADDR16_HA`, `R_PPC_ADDR16_LO`, `R_PPC_REL16_HA` and `R_PPC_REL16_LO`
   in the runtime archives. Check C++ initialization order against
@@ -198,7 +206,10 @@ records patch order and adds the relocatable prefix patch.
   Update the commit and SHA-256 together. Run `make TARGET=ppc-warpos update-libpthread`
   and then `make TARGET=ppc-warpos libpthread` to build both libraries.
 - [Dennis van der Boon (Hedeon)](https://github.com/DvdBoon) supplies the
-  [startup sources](https://github.com/DvdBoon/Newlib_WarpOS/tree/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c/startup).
+  [startup sources](https://github.com/DvdBoon/Newlib_WarpOS/tree/0e9c0e9d4b0f3618c526c9a91257261e4b47528d/startup).
+  Compare [Newlib #93](https://github.com/AmigaPorts/newlib-cygwin/pull/93)
+  and [the WarpOS copy routines in #97](https://github.com/AmigaPorts/newlib-cygwin/pull/97)
+  before updating the runtime.
   Port changes from `startup/`, `libgloss/` and the target headers into
   `newlib/libc/sys/warpos/` in AmigaPorts/newlib-cygwin. Review changes
   to generic Newlib separately, especially stdio, environment and locking.
@@ -209,7 +220,7 @@ records patch order and adds the relocatable prefix patch.
   Keep the [SDK timer patch](patches/ppc-warpos/os-includeppc/devices/timer.h.diff)
   in sync with [Hedeon’s signed timeval fields](https://github.com/DvdBoon/Newlib_WarpOS/commit/524dcca283e3bbfe3ffc2326b8895921a440ee93).
   Check both header orders before dropping the patch on an SDK update.
-  Compare the build flags and checks with [Makefile.startup](https://github.com/DvdBoon/Newlib_WarpOS/blob/29a91c36f89c834e0418a8e3eb8a66208ebb5c9c/Makefile.startup).
+  Compare the build flags and checks with [Makefile.startup](https://github.com/DvdBoon/Newlib_WarpOS/blob/0e9c0e9d4b0f3618c526c9a91257261e4b47528d/Makefile.startup).
   Run `make TARGET=ppc-warpos update-newlib` and `make TARGET=ppc-warpos newlib`.
   Check the 68k loader (`wosstart68k.o`) for code relocations to
   `_LinkerDB` and `_start`. Build `startupwos.o` and `end.o` with the WarpOS
