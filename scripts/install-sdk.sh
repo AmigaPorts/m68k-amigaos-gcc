@@ -17,7 +17,7 @@ case $target in
 		;;
 	ppc-warpos)
 		echo "The WarpOS SDK headers have individual copyright notices."
-		echo "https://aminet.net/package/dev/gcc/ppc-warpos-gcc"
+		echo "https://github.com/DvdBoon/ppc-warpos-gcc/releases/tag/headers-1.0"
 		;;
 	*) echo "Run the installer from an unpacked toolchain." >&2; exit 2 ;;
 esac
@@ -69,22 +69,17 @@ dest=$prefix/$target
 		mkdir -p "$dest"
 		rsync -a --no-group --ignore-existing Development/gg/{include,includestd,os-include,ppc-morphos/lib} "$dest/"
 	elif [[ $target == ppc-warpos ]]; then
-		"$lha" xf "$archive" ppc-warpos-gcc.tar
-		tar xf ppc-warpos-gcc.tar gg/ppc-warpos
-		cat > timer.h.diff <<'PATCH'
-@TIMER_PATCH@
-PATCH
-		if [[ -n ${SDK_PATCH_TOOL:-} ]]; then
-			"$SDK_PATCH_TOOL" gg/ppc-warpos "$tmp/timer.h.diff"
-			# Keep the old archives in the build tree for check-warpos-libs.
-			rsync -am --no-group --include='*/' --include='*.a' --exclude='*' gg/ "$prefix/gg/"
-		else
-			patch -d gg/ppc-warpos -p1 < timer.h.diff
-		fi
+		"$lha" xf "$archive"
+		# --ignore-existing would silently keep old thread tags and timeval fields.
+		for header in $target/os-includeppc/{devices/timer,powerpc/*}.h; do
+			if [[ -e $prefix/$header ]] && ! cmp -s "$header" "$prefix/$header"; then
+				echo "$prefix/$header differs from the header in this SDK." >&2
+				echo "Nothing was installed. Use a fresh prefix." >&2
+				exit 1
+			fi
+		done
 		mkdir -p "$dest"
-		rsync -a --no-group --ignore-existing --exclude=/newlib/include/c++ --include='*/' \
-			--include='*.h' --include='*.hxx' --include='*.i' --include='*.fd' --exclude='*' \
-			gg/ppc-warpos/ "$dest/"
+		rsync -a --no-group --ignore-existing "$target/" "$dest/"
 	else
 		parts=(base execsg_sdk-54.32 newlib-53.87 MUI-5.0)
 		"$lha" xf "$archive" SDK_Install/{base,execsg_sdk-54.32,newlib-53.87,MUI-5.0}.lha

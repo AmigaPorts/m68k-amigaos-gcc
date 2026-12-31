@@ -24,13 +24,13 @@ and the [source guide](SOURCES.md) for upstream patches, SDKs and update instruc
 The [MorphOS Team](https://www.morphos-team.net/sdk/index.html) requires
 permission to distribute its system headers separately. The [AmigaOS 4 SDK](https://www.hyperion-entertainment.com/index.php/downloads?file=137&view=details)
 also lacks a blanket redistribution grant for the extracted files.
-The [WarpOS archive](https://aminet.net/package/dev/gcc/ppc-warpos-gcc)
-specifies distribution through Aminet.
+The [WarpOS headers](https://github.com/DvdBoon/ppc-warpos-gcc/releases/tag/headers-1.0)
+have individual copyright notices and no blanket redistribution grant either.
 For these [licensing reasons](COPYING-THIRD-PARTY.md#powerpc-sdk-redistribution),
 all three PowerPC tarballs leave out the base SDK. The installer asks you to accept the
 terms, downloads the right SDK from its publisher and verifies its SHA-256.
 It needs Bash, curl, rsync, tar with xz support and either sha256sum or shasum.
-WarpOS also needs `patch` for the SDK timer header. The toolchain supplies LHa.
+The toolchain supplies LHa.
 
 For CI, use `./install-sdk.sh --accept-license` if you accept the SDK terms.
 You can also pass the path to a cached SDK archive as the last argument.
