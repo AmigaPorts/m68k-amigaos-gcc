@@ -1020,6 +1020,13 @@ ifeq ($(TARGET),ppc-warpos)
 	  '  return sem_init(&s, 0, 1) || sem_wait(&s) || sem_post(&s)' \
 	  '    || sem_destroy(&s) || !FastRand(1);' \
 	  '}' | $(CHECK_CC) -O2 -D_POSIX_THREADS -x c -o "$(CHECK_DIR)/hello-warpos" - -lpthread -lamigawos
+	# A broken constructor list can link successfully and crash before main.
+	@if test -n "$(VOLAMOS_HOST)$(SIM)"; then \
+	  set -e; for prog in hello-c hello-cxx hello-warpos; do \
+	    echo "Running $$prog under Volamos"; \
+	    "$(SIM_BIN)" --cpu 68040 --ppc=warpos --timeout 30 "$(CHECK_DIR)/$$prog"; \
+	  done; \
+	fi
 endif
 
 # =================================================
@@ -2664,6 +2671,12 @@ LIBNIX4_IF_MISSING = $(call if-missing,$(BUILD)/libnix/libb/libnix4.library,libn
 RUNTEST_SIM = $(if $(SIM), SIM=$(SIM))
 SIM_BIN = $(or $(SIM),$(VOLAMOS))
 SIM_PREREQ = $(if $(SIM),,$(VOLAMOS))
+
+ifeq ($(TARGET),ppc-warpos)
+ifneq (,$(VOLAMOS_HOST)$(SIM))
+check-package: $(SIM_PREREQ)
+endif
+endif
 
 BOARD_PREREQ = $(if $(filter volamos%,$(board)),$(SIM_PREREQ))
 BOARD_PREREQ += $(if $(findstring -mcrt=clib2,$(board)),$(CLIB2_IF_MISSING))
