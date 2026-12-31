@@ -74,6 +74,12 @@ dest=$prefix/$target
 		cat > headers.diff <<'PATCH'
 @SDK_PATCHES@
 PATCH
+		# Keep the publisher's version of the patched headers for the comparison below.
+		sed -n 's|^+++ b/\([^[:blank:]]*\).*|\1|p' headers.diff > headers.list
+		while read -r header; do
+			mkdir -p "original/${header%/*}"
+			cp -p "gg/ppc-warpos/$header" "original/$header"
+		done < headers.list
 		if [[ -n ${SDK_PATCH_TOOL:-} ]]; then
 			"$SDK_PATCH_TOOL" gg/ppc-warpos "$tmp/headers.diff"
 			# Keep the old archives in the build tree for check-warpos-libs.
@@ -82,6 +88,27 @@ PATCH
 			patch -d gg/ppc-warpos -p1 < headers.diff
 		fi
 		mkdir -p "$dest"
+		# --ignore-existing would also keep the headers of an earlier installation
+		# without these patches. Replace those, but no header that has other changes.
+		: > headers.old
+		while read -r header; do
+			if [[ ! -e $dest/$header ]] || cmp -s "gg/ppc-warpos/$header" "$dest/$header"; then
+				continue
+			fi
+			if ! cmp -s "original/$header" "$dest/$header"; then
+				echo "$dest/$header is not the header of this SDK." >&2
+				echo "Nothing was installed. Use a fresh prefix." >&2
+				exit 1
+			fi
+			echo "$header" >> headers.old
+		done < headers.list
+		while read -r header; do
+			cp -p "gg/ppc-warpos/$header" "$dest/$header"
+			echo "Updated $dest/$header"
+		done < headers.old
+		if [[ -s headers.old ]]; then
+			echo "Rebuild libgcc and all programs that were compiled with the old headers."
+		fi
 		rsync -a --no-group --ignore-existing --exclude=/newlib/include/c++ --include='*/' \
 			--include='*.h' --include='*.hxx' --include='*.i' --include='*.fd' --exclude='*' \
 			gg/ppc-warpos/ "$dest/"

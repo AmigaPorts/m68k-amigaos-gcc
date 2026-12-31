@@ -973,7 +973,10 @@ ifeq ($(TARGET),ppc-warpos)
 	# WarpOS has a private tag between TASKATTR_BAT and TASKATTR_NICE.
 	@printf '%s\n' '#include <powerpc/powerpc.h>' '#include <powerpc/tasksPPC.h>' \
 	  '_Static_assert(TASKATTR_NICE == TASKATTR_BAT + 2, "TASKATTR_NICE");' \
+	  '_Static_assert(TASKATTR_INHERITR2 == TASKATTR_TAGS + 19, "TASKATTR_INHERITR2");' \
+	  '_Static_assert(TASKATTR_ATOMIC == TASKATTR_TAGS + 20, "TASKATTR_ATOMIC");' \
 	  '_Static_assert(TASKATTR_NOTIFYMSG == TASKATTR_NICE + 3, "TASKATTR_NOTIFYMSG");' \
+	  '_Static_assert(FPF_DISABLEALL == 0x3e0, "FPF_DISABLEALL");' \
 	  '_Static_assert(FPF_ENABLEALL == 0x1f, "FPF_ENABLEALL");' | \
 	  $(CHECK_CC) -fsyntax-only -x c -
 	# Both explicit and CPU-implied soft float would call the wrong runtime ABI.
