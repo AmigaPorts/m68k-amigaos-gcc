@@ -51,11 +51,10 @@ package or container image. Individual components have their own terms.
   This includes the headers extracted from `Development/gg/os-include`.
   The contact in `morphossdk/Readme.txt` is <devenv@morphos-team.net>.
 * **WarpOS** (`ppc-warpos`). [Dennis van der Boon (Hedeon)](https://github.com/DvdBoon)
-  specifies `Distribution: Aminet` in the
-  [ppc-warpos-gcc 1.0 readme](https://aminet.net/dev/gcc/ppc-warpos-gcc.readme).
-  [Aminet's field definition](https://wiki.aminet.net/The_Readme_file)
-  limits redistribution of the upload to Aminet and its own media.
-  In `gg/ppc-warpos/os-includeppc`, `exec/types.h` reserves rights to
+  publishes the headers without libraries as
+  [ppc-warpos-headers 1.0](https://github.com/DvdBoon/ppc-warpos-gcc/releases/tag/headers-1.0).
+  The archive has no blanket license. The headers keep the notices of their authors.
+  In `ppc-warpos/os-includeppc`, `exec/types.h` reserves rights to
   Amiga, Inc. (1985–1999) and `powerpc/powerpc_protos.h` to Haage & Partner
   Computer GmbH (1998). The [compiler patches](https://github.com/DvdBoon/ppc-warpos-gcc)
   are a separate source from the SDK archive.

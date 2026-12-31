@@ -188,11 +188,12 @@ records patch order and adds the relocatable prefix patch.
 - [Numbered binutils patches](https://github.com/DvdBoon/ppc-warpos-gcc/tree/525b9c521e1307c911821ec72309ee1da49a9ef0/binutils)
   cover ELF input and Hunk output. Compare with [binutils #95](https://github.com/AmigaPorts/binutils-gdb/pull/95)
   and link the [upstream C and C++ examples](https://github.com/captain-amygdala/ppc-warpos-toolchain/tree/main/tests).
-- [Aminet ppc-warpos-gcc](https://aminet.net/package/dev/gcc/ppc-warpos-gcc)
-  supplies the SDK through the `ppc-warpos` archive entry. Inspect
-  `ppc-warpos-gcc.tar` inside the LHA and extract `gg/ppc-warpos`.
-  Install only headers, assembly includes and FD files. Exclude C++ headers
-  and all binaries. Build libgcc, libstdc++ and libsupc++ from the same
+- [ppc-warpos-headers 1.0](https://github.com/DvdBoon/ppc-warpos-gcc/releases/tag/headers-1.0)
+  supplies the SDK through the `ppc-warpos` archive entry. It has the WarpOS,
+  AmigaOS and TCP/IP headers and four headers that Newlib 4.6 does not install,
+  but no libraries. `README-headers.txt` in the archive lists the changes to the
+  GCC 9 SDK. Each version has its own file name. Update the name, URL and
+  SHA-256 together. Build libgcc, libstdc++ and libsupc++ from the same
   GCC. Install the entire libgcc archive as `libgccwos.a`. Run
   `make TARGET=ppc-warpos check-package` to verify the two copies match.
   Compare [the GCC include paths](https://github.com/AmigaPorts/gcc/pull/369)
@@ -217,11 +218,10 @@ records patch order and adds the relocatable prefix patch.
   together with the [fdopen and tmpfile follow-up](https://github.com/AmigaPorts/newlib-cygwin/pull/93#issuecomment-8166699090).
   Compare [nonblocking sockets](https://github.com/DvdBoon/Newlib_WarpOS/commit/2bcaadc0eee6922e0e144cc18ed78a3585f8989f)
   with the BSD error translation in `sys/warpos/bsdsocket.c`.
-  Keep the [SDK timer patch](patches/ppc-warpos/os-includeppc/devices/timer.h.diff)
-  in sync with [Hedeon’s signed timeval fields](https://github.com/DvdBoon/Newlib_WarpOS/commit/524dcca283e3bbfe3ffc2326b8895921a440ee93).
-  Check both header orders before dropping the patch on an SDK update.
-  The [powerpc/ header patches](patches/ppc-warpos/os-includeppc/powerpc) follow the headers of
-  the original WarpOS. Drop them when the SDK archive has the same values.
+  Keep `devices/timer.h` in the SDK in sync with
+  [Hedeon’s signed timeval fields](https://github.com/DvdBoon/Newlib_WarpOS/commit/524dcca283e3bbfe3ffc2326b8895921a440ee93).
+  `make TARGET=ppc-warpos check-package` checks both header orders, the thread
+  tags and the FPF masks.
   Compare the build flags and checks with [Makefile.startup](https://github.com/DvdBoon/Newlib_WarpOS/blob/0e9c0e9d4b0f3618c526c9a91257261e4b47528d/Makefile.startup).
   Run `make TARGET=ppc-warpos update-newlib` and `make TARGET=ppc-warpos newlib`.
   Check the 68k loader (`wosstart68k.o`) for code relocations to

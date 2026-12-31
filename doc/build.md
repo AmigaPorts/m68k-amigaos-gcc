@@ -133,7 +133,7 @@ saved prefix. With no target set, `make clean` cleans the m68k build.
 |---|---|---|
 | `ppc-amigaos` | Hyperion SDK 54.25 | `ppc-amigaos/SDK/` with the OS4 and ExecSG headers and newlib |
 | `ppc-morphos` | MorphOS SDK 20260529 | `ppc-morphos/` with the ABox headers, ixemul and libnix files |
-| `ppc-warpos` | Aminet ppc-warpos-gcc | `ppc-warpos/` with WarpOS headers and FD files |
+| `ppc-warpos` | [ppc-warpos-headers 1.0](https://github.com/DvdBoon/ppc-warpos-gcc/releases/tag/headers-1.0) | `ppc-warpos/` with WarpOS headers and FD files |
 
 Each cross build includes binutils, C, C++ and Objective-C compilers,
 `fd2pragma`, `sfdc` and `fd2sfd`. As on m68k, `all-dist` adds FlexCat
@@ -207,9 +207,8 @@ The WarpOS `libpthread` target builds `libpthread.a` and `libamigawos.a`
 from [WarpOS_Ports](../SOURCES.md#ppc-warpos) and installs `pthread.h` and
 `semaphore.h`. It is part of `make all`. Compile POSIX thread and semaphore
 users with `-D_POSIX_THREADS` and link with `-lpthread`. Use `-lamigawos`
-for Amiga support functions. The build skips all binary libraries in the
-Aminet archive. Install any optional libraries required by `-woslibs`
-separately.
+for Amiga support functions. The SDK archive has no libraries. Install any
+optional libraries required by `-woslibs` separately.
 
 The build downloads and checks the archives listed in `default-archives`.
 Local builds install the SDK into the prefix. See [packaging](package.md)

@@ -790,18 +790,11 @@ package-lha: PACKAGE_FORMAT=lha
 package-lha: package
 
 ifeq ($(TARGET),ppc-warpos)
-# A prefix from an earlier build may still contain the GCC 9 SDK libraries.
+# The driver links libgccwos.a. It must be this compiler's libgcc.
 .PHONY: check-warpos-libs
 package check-package: check-warpos-libs
 check-warpos-libs:
 	cmp "$$($(CHECK_CC) -print-libgcc-file-name)" "$(CHECK_PREFIX)/$(TARGET)/lib/libgccwos.a"
-	@for file in $(BUILD)/ndk-include/gg/$(TARGET)/{lib,newlib/lib}/*.a; do \
-	  test -f "$$file" || continue; \
-	  dest="$(CHECK_PREFIX)/$(TARGET)/$${file#*/gg/$(TARGET)/}"; \
-	  if test -f "$$dest" && cmp -s "$$file" "$$dest"; then \
-	    echo "Prebuilt SDK file $$dest. Rebuild WarpOS with a fresh prefix." >&2; exit 1; \
-	  fi; \
-	done
 endif
 
 package:
@@ -1873,24 +1866,17 @@ endif
 .PHONY: ndk
 ndk: $(BUILD)/ndk-include_ndk
 
-ifeq ($(TARGET),ppc-warpos)
-  SDK_PATCHES := $(sort $(shell find patches/ppc-warpos -type f -name '*.diff'))
-$(BUILD)/ndk-include_ndk: $(SDK_PATCHES) scripts/sdk-patch
-endif
-
 $(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha scripts/install-sdk.sh default-archives | $(PREFIX_STAMP) $(LHA_PREREQ)
 	mkdir -p $(BUILD)/ndk-include $(PREFIX)/$(TARGET)
 	# Keep a clean copy of the publisher's files for packaging. Use the same
 	# extraction rules in the build and in the standalone installer.
-	awk -v patches="$(SDK_PATCHES)" '\
+	awk '\
 	  /^@SDK@$$/ {print "$(TARGET) $($(TARGET)_ARCHIVE) $($(TARGET)_SHA256) $(firstword $($(TARGET)_URLS))"; next} \
-	  /^@SDK_PATCHES@$$/ {n = split(patches, file, " "); \
-	    for (i = 1; i <= n; i++) while ((getline line < file[i]) > 0) print line; next} \
 	  {print}' scripts/install-sdk.sh > $(SDK_INSTALLER)
 	chmod +x $(SDK_INSTALLER)
 	rm -rf $(BUILD)/ndk-include/$(TARGET)
 	$(L0)"unpack $(TARGET) sdk"$(L1) LHA_FOR_BUILD="$(LHA_FOR_BUILD)" \
-	  SDK_PATCH_TOOL="$(CURDIR)/scripts/sdk-patch" $(SDK_INSTALLER) --accept-license "$<" && \
+	  $(SDK_INSTALLER) --accept-license "$<" && \
 	  rsync -a --no-group $(BUILD)/ndk-include/$(TARGET)/ $(PREFIX)/$(TARGET)/ $(L2)
 	echo "done" >$@
 else
@@ -2122,6 +2108,8 @@ $(BUILD)/gcc/_libgcc_done: $(BUILD)/gcc/_done $(BUILD)/ndk-include_ndk $(GCC_TAR
 ifeq ($(TARGET),ppc-warpos)
 	# libstdc++ does not track changes to the runtime headers.
 	$(if $(filter %/newlib/_done %/gthr-warpos.h,$?),rm -rf $(BUILD)/gcc/$(TARGET)/libstdc++-v3)
+	# gthr-warpos.c uses the SDK's thread tags. A new SDK can have older file dates.
+	$(if $(filter %/ndk-include_ndk,$?),rm -rf $(BUILD)/gcc/$(TARGET)/libgcc)
 	# Old SDK archives in an existing prefix shadow the compiler's libraries.
 	rm -f $(PREFIX)/$(TARGET)/lib/{libstdc++,libsupc++}.a
 	# The driver needs libgccwos.a for the libobjc and libstdc++ configure link tests.

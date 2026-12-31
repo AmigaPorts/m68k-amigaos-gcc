@@ -17,7 +17,7 @@ case $target in
 		;;
 	ppc-warpos)
 		echo "The WarpOS SDK headers have individual copyright notices."
-		echo "https://aminet.net/package/dev/gcc/ppc-warpos-gcc"
+		echo "https://github.com/DvdBoon/ppc-warpos-gcc/releases/tag/headers-1.0"
 		;;
 	*) echo "Run the installer from an unpacked toolchain." >&2; exit 2 ;;
 esac
@@ -69,49 +69,17 @@ dest=$prefix/$target
 		mkdir -p "$dest"
 		rsync -a --no-group --ignore-existing Development/gg/{include,includestd,os-include,ppc-morphos/lib} "$dest/"
 	elif [[ $target == ppc-warpos ]]; then
-		"$lha" xf "$archive" ppc-warpos-gcc.tar
-		tar xf ppc-warpos-gcc.tar gg/ppc-warpos
-		cat > headers.diff <<'PATCH'
-@SDK_PATCHES@
-PATCH
-		# Keep the publisher's version of the patched headers for the comparison below.
-		sed -n 's|^+++ b/\([^[:blank:]]*\).*|\1|p' headers.diff > headers.list
-		while read -r header; do
-			mkdir -p "original/${header%/*}"
-			cp -p "gg/ppc-warpos/$header" "original/$header"
-		done < headers.list
-		if [[ -n ${SDK_PATCH_TOOL:-} ]]; then
-			"$SDK_PATCH_TOOL" gg/ppc-warpos "$tmp/headers.diff"
-			# Keep the old archives in the build tree for check-warpos-libs.
-			rsync -am --no-group --include='*/' --include='*.a' --exclude='*' gg/ "$prefix/gg/"
-		else
-			patch -d gg/ppc-warpos -p1 < headers.diff
-		fi
-		mkdir -p "$dest"
-		# --ignore-existing would also keep the headers of an earlier installation
-		# without these patches. Replace those, but no header that has other changes.
-		: > headers.old
-		while read -r header; do
-			if [[ ! -e $dest/$header ]] || cmp -s "gg/ppc-warpos/$header" "$dest/$header"; then
-				continue
-			fi
-			if ! cmp -s "original/$header" "$dest/$header"; then
-				echo "$dest/$header is not the header of this SDK." >&2
+		"$lha" xf "$archive"
+		# --ignore-existing would silently keep old thread tags and timeval fields.
+		for header in $target/os-includeppc/{devices/timer,powerpc/*}.h; do
+			if [[ -e $prefix/$header ]] && ! cmp -s "$header" "$prefix/$header"; then
+				echo "$prefix/$header differs from the header in this SDK." >&2
 				echo "Nothing was installed. Use a fresh prefix." >&2
 				exit 1
 			fi
-			echo "$header" >> headers.old
-		done < headers.list
-		while read -r header; do
-			cp -p "gg/ppc-warpos/$header" "$dest/$header"
-			echo "Updated $dest/$header"
-		done < headers.old
-		if [[ -s headers.old ]]; then
-			echo "Rebuild libgcc and all programs that were compiled with the old headers."
-		fi
-		rsync -a --no-group --ignore-existing --exclude=/newlib/include/c++ --include='*/' \
-			--include='*.h' --include='*.hxx' --include='*.i' --include='*.fd' --exclude='*' \
-			gg/ppc-warpos/ "$dest/"
+		done
+		mkdir -p "$dest"
+		rsync -a --no-group --ignore-existing "$target/" "$dest/"
 	else
 		parts=(base execsg_sdk-54.32 newlib-53.87 MUI-5.0)
 		"$lha" xf "$archive" SDK_Install/{base,execsg_sdk-54.32,newlib-53.87,MUI-5.0}.lha
