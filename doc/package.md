@@ -14,7 +14,7 @@ Cross builds use `HOST`, so their filenames identify the system on which the
 tools run rather than the build machine.
 
 For all PowerPC targets the default package omits the publisher's base
-SDK and includes [install-sdk.sh](../README.md#powerpc-downloads)
+SDK and includes [install-sdk.sh](build.md#powerpc-downloads)
 in its root. Package from the same build directory used to install the SDK.
 For a private build or an offline CI worker, include the installed SDK with
 
@@ -25,7 +25,7 @@ make package TARGET=ppc-warpos WITH_SDK=1
 ```
 
 These commands use the same output names as ordinary packages. Keep full
-packages local. The m68k package still includes its NDK. See [PowerPC SDK redistribution](../COPYING-THIRD-PARTY.md#powerpc-sdk-redistribution).
+packages local. The m68k package still includes its NDK. See [PowerPC SDK redistribution](../SOURCES.md#powerpc-sdk-redistribution).
 
 ## Nix package
 

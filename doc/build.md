@@ -214,6 +214,31 @@ The build downloads and checks the archives listed in `default-archives`.
 Local builds install the SDK into the prefix. See [packaging](package.md)
 for the PowerPC SDK installer and the `WITH_SDK=1` option.
 
+## PowerPC downloads
+
+**Run this once from the unpacked toolchain directory, next to `bin/`, before compiling.**
+
+```sh
+./install-sdk.sh
+```
+
+The [MorphOS Team](https://www.morphos-team.net/sdk/index.html) requires
+permission to distribute its system headers separately. The [AmigaOS 4 SDK](https://www.hyperion-entertainment.com/index.php/downloads?file=137&view=details)
+also lacks a blanket redistribution grant for the extracted files.
+The [WarpOS headers](https://github.com/DvdBoon/ppc-warpos-gcc/releases/tag/headers-1.0)
+have individual copyright notices and no blanket redistribution grant either.
+For these [licensing reasons](../SOURCES.md#powerpc-sdk-redistribution),
+all three PowerPC tarballs leave out the base SDK. The installer asks you to accept the
+terms, downloads the right SDK from its publisher and verifies its SHA-256.
+It needs Bash, curl, rsync, tar with xz support and either sha256sum or shasum.
+The toolchain supplies LHa.
+
+For CI, use `./install-sdk.sh --accept-license` if you accept the SDK terms.
+You can also pass the path to a cached SDK archive as the last argument.
+Source builds and Docker images already install the SDK. To include it in
+a [local package](package.md), use `make package TARGET=ppc-morphos WITH_SDK=1`
+or substitute `ppc-amigaos` or `ppc-warpos`.
+
 ## Beyond `make all`
 
 These parts are built only when named on the command line, after `all`:

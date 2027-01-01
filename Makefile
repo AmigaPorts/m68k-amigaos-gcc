@@ -1866,13 +1866,13 @@ endif
 .PHONY: ndk
 ndk: $(BUILD)/ndk-include_ndk
 
-$(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha scripts/install-sdk.sh default-archives | $(PREFIX_STAMP) $(LHA_PREREQ)
+$(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha scripts/install-ppc-sdk default-archives | $(PREFIX_STAMP) $(LHA_PREREQ)
 	mkdir -p $(BUILD)/ndk-include $(PREFIX)/$(TARGET)
 	# Keep a clean copy of the publisher's files for packaging. Use the same
 	# extraction rules in the build and in the standalone installer.
 	awk '\
 	  /^@SDK@$$/ {print "$(TARGET) $($(TARGET)_ARCHIVE) $($(TARGET)_SHA256) $(firstword $($(TARGET)_URLS))"; next} \
-	  {print}' scripts/install-sdk.sh > $(SDK_INSTALLER)
+	  {print}' scripts/install-ppc-sdk > $(SDK_INSTALLER)
 	chmod +x $(SDK_INSTALLER)
 	rm -rf $(BUILD)/ndk-include/$(TARGET)
 	$(L0)"unpack $(TARGET) sdk"$(L1) LHA_FOR_BUILD="$(LHA_FOR_BUILD)" \
@@ -2978,7 +2978,7 @@ check-rust: check-gcc-rust
 SHELL_SCRIPTS = \
 	scripts/archives \
 	scripts/checkout \
-	scripts/install-sdk.sh \
+	scripts/install-ppc-sdk \
 	scripts/libc-test \
 	scripts/manifest \
 	scripts/release-reviewers \

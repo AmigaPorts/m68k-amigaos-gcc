@@ -89,7 +89,7 @@ and individual patch headers when refreshing the port.
 |---|---|
 | Compiler and assembler/linker | [default-repos](default-repos) selects [GCC amiga16.2](https://github.com/AmigaPorts/gcc/tree/amiga16.2) and [binutils-gdb amiga-2.47](https://github.com/AmigaPorts/binutils-gdb/tree/amiga-2.47). The target changes live in those repositories. |
 | Host tools | [sfdc and fd2sfd](https://github.com/AmigaPorts/sfdc), [fd2pragma](https://github.com/AmigaPorts/fd2pragma), [FlexCat](https://github.com/AmigaPorts/flexcat) and [lha](https://github.com/AmigaPorts/lha) also come from `default-repos`. |
-| Base SDKs, WarpOS_Ports and clib4 | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target. For all three PowerPC targets, [install-sdk.sh](scripts/install-sdk.sh) unpacks it in both the build and the downloaded toolchain. |
+| Base SDKs, WarpOS_Ports and clib4 | [default-archives](default-archives) records each filename, SHA-256 and download URL. [Makefile](Makefile) selects the archive by target. For all three PowerPC targets, [install-ppc-sdk](scripts/install-ppc-sdk) unpacks it in both the build and the downloaded toolchain. |
 | C runtimes | See [runtime sources](#runtime-sources) and the [compiler options](doc/build.md#c-runtime-selection). |
 | Additional SDKs | [sdk/](sdk/) contains the URLs, checksums, target lists and installation rules. `BUNDLED_SDKS` in the Makefile lists what each platform kit already supplies. See [SDK coverage](doc/build.md#beyond-make-all). |
 | Release sources | [Release engineering](doc/releng.md) describes the module tags. Check the installed `.manifest` for the actual module commits and the matching wrapper tag for archive and submodule pins. |
@@ -316,7 +316,7 @@ generation, as in [AmiSSL](patches/amissl/), [Render](patches/render/) and
 - For a precedent for installing the system SDK after unpacking, see the
   [adtools Debian package](https://github.com/AmigaLabs/adtools/blob/4551c9fb986f05decb37312641c96a9f0d240f4b/packaging/deb/adtools-sdk/debian/adtools-sdk.postinst)
   and its [SDK downloader](https://github.com/AmigaLabs/adtools/blob/4551c9fb986f05decb37312641c96a9f0d240f4b/packaging/deb/adtools-sdk/update-adtools-sdk-nonfree).
-  Check the [SDK terms](COPYING-THIRD-PARTY.md#powerpc-sdk-redistribution)
+  Check the [SDK terms](#powerpc-sdk-redistribution)
   when changing what goes into packages and images.
 
 ## Refreshing a target
@@ -335,7 +335,7 @@ generation, as in [AmiSSL](patches/amissl/), [Render](patches/render/) and
 1. Check the working tree and `.repos` for local overrides. Use a fresh
    checkout and prefix when testing a different SDK. Keep changes to GCC,
    binutils and SFDC in their respective repositories. Preserve authorship
-   and check [third-party notices](COPYING-THIRD-PARTY.md).
+   and check [third-party notices](#third-party-notices).
 2. Inspect new archive contents and verify the source and SHA-256 before
    changing the filename, URL and hash in `default-archives` or `sdk/*.sdk`.
    [scripts/sdk-download](scripts/sdk-download) verifies downloads.
@@ -357,3 +357,77 @@ generation, as in [AmiSSL](patches/amissl/), [Render](patches/render/) and
    libraries and developer tools. For shared code, repeat for the other
    targets including `m68k-amigaos`. Distinguish link tests from execution
    on hardware or under emulation.
+
+## Third-party notices
+
+See the [PowerPC credits](#credits) for the MorphOS, WarpOS and
+AmigaOS 4 developers and the origins of the toolchain patches.
+
+* amiga-netinclude: 'Roadshow' -- Amiga TCP/IP stack, Copyright (C) 2001-2016 by Olaf Barthel. Freely Distributable.
+* aros-stuff: libpthread, Copyright (C) 2014 [Szilard Biro](https://github.com/BSzili).
+* binutils and gdb: Free Software Foundation, GNU GENERAL PUBLIC LICENSE V3.
+* clib2: Copyright (c) 2002-2015 by Olaf Barthel, BSD 3-Clause License.
+* clib4 for AmigaOS 4, copyright (c) 2016 Olaf Barthel and 2021 Clib4Developers, BSD 3-Clause License. See also LICENSE-GPL and LICENSE-OPENLIBM installed with clib4.
+* fd2pragma: Dirk Stoecker, public domain.
+* fd2sfd's inline/alib.h: Martin Blom et al, GNU GENERAL PUBLIC LICENSE V2.
+* freetype: David Turner, Robert Wilhelm, Werner Lemberg et al, the FreeType License or GNU GENERAL PUBLIC LICENSE V2, at your choice.
+* gcc: Free Software Foundation, GNU GENERAL PUBLIC LICENSE V3; libgcc, libstdc++ and the other runtime libraries with the GCC Runtime Library Exception 3.1.
+* ira: Tim Ruehsen, Ilkka Lehtoranta, Frank Wille, Nicolas Bastien. Freeware.
+* ixemul: Markus Wild, Rafael W. Luebbert, Leonard Norrgard, Jeff Shepherd, Matthias Fleischer, Hans Verkuil. GNU GENERAL PUBLIC LICENSE V2.
+* lha: LHa for UNIX, Masaru Oki, Tsugio Okamoto, Koji Arai et al, the redistribution terms in its man/lha.man.
+* libc-test: the libc-test authors, MIT License. Used only by the test targets, not installed.
+* libnix: Matthias Fleischer, Gunther Nikl. Public Domain.
+* libpng: Cosmin Truta, Glenn Randers-Pehrson et al, the PNG Reference Library License version 2.
+* [NDK 3.2 R4](https://aminet.net/dev/misc/NDK3.2.readme) includes Hyperion and third-party material. See `ReadMe-NDK.txt` and individual file notices. The Aminet readme gives no blanket grant to redistribute extracted files.
+* Classic SDL, GNU Lesser General Public License 2.1. See the installed `usr/share/doc/SDL/COPYING` and [source and patches](#docker-and-cmake).
+* newlib: Red Hat and others, a collection of BSD-style licenses (see COPYING.NEWLIB in its sources).
+* sfdc: Martin Blom, GNU GENERAL PUBLIC LICENSE V2.
+* vasm: copyright in 2002-2022 by Volker Barthelmann, free for non-commercial purposes.
+* vbcc: copyright in 1995-2022 by Volker Barthelmann, free for non-commercial purposes.
+* vlink: copyright 1995-2022 by Frank Wille, free for non-commercial purposes.
+* volamos: Simon Dick, MIT License or Apache License 2.0, at your choice.
+* WarpOS pthreads and semaphores, copyright (c) 2014–2015 [Szilard Biro](https://github.com/BSzili). See the [WarpOS port](https://github.com/DvdBoon/WarpOS_Ports/tree/8623fe4825f279e7de9453f1879727131c8c30e3/pthreads) by [Dennis van der Boon (Hedeon)](https://github.com/DvdBoon) and the notices in the installed headers.
+* zlib: Jean-loup Gailly and Mark Adler, the zlib License.
+
+### PowerPC SDK redistribution
+
+The [build](Makefile) extracts parts of the SDKs listed in
+[default-archives](default-archives). We found no permission covering
+redistribution of any of these three selections as a whole in a toolchain
+package or container image. Individual components have their own terms.
+
+* **AmigaOS 4** (`ppc-amigaos`). Section 13 of `SDK_Install/AmigaOS 4.1 SDK.pdf`
+  in [SDK 54.25](https://www.hyperion-entertainment.com/index.php/downloads?file=137&view=details)
+  reserves all rights to Hyperion Entertainment BV, © 2004–2025, except
+  where otherwise stated. The SDK lists separate Newlib terms in
+  `Documentation/Libs/newlib/COPYING.NEWLIB`. In `MUI-5.0.lha`, `MUI/ReadMe`
+  allows free redistribution of the complete, unchanged developer archive
+  with copyrights preserved and prohibits sale for profit. That grant does
+  not cover the extracted MUI headers and XML files alone.
+* **MorphOS** (`ppc-morphos`). The [MorphOS 3.20 SDK](https://www.morphos-team.net/downloads)
+  (`sdk-20260529.lha`) is © 2011–2026 MorphOS Team. The team's
+  [SDK notice](https://www.morphos-team.net/sdk/index.html) requires
+  permission to distribute system headers separately, even unchanged.
+  This includes the headers extracted from `Development/gg/os-include`.
+  The contact in `morphossdk/Readme.txt` is <devenv@morphos-team.net>.
+* **WarpOS** (`ppc-warpos`). [Dennis van der Boon (Hedeon)](https://github.com/DvdBoon)
+  publishes the headers without libraries as
+  [ppc-warpos-headers 1.0](https://github.com/DvdBoon/ppc-warpos-gcc/releases/tag/headers-1.0).
+  The archive has no blanket license. The headers keep the notices of their authors.
+  In `ppc-warpos/os-includeppc`, `exec/types.h` reserves rights to
+  Amiga, Inc. (1985–1999) and `powerpc/powerpc_protos.h` to Haage & Partner
+  Computer GmbH (1998). The [compiler patches](https://github.com/DvdBoon/ppc-warpos-gcc)
+  are a separate source from the SDK archive.
+
+All three PowerPC tarballs supply a [local installer](doc/build.md#powerpc-downloads).
+Docker images and local builds contain the development kits. Acceptance of
+the SDK terms for installation does not itself grant redistribution rights.
+The [additional SDKs](sdk/) are subject to their own licenses.
+
+### Project changes
+
+AmigaOS-specific changes are maintained in the upstream AmigaPorts repositories.
+The optional `patches/<module>/` directories can still be used for downstream patches,
+but no GCC or binutils patches are required by default. None of these changes modify
+the original copyright in any way. All other changes are published under the terms of
+the GNU GENERAL PUBLIC LICENSE V2.
