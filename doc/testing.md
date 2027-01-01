@@ -195,6 +195,40 @@ with two volamos options:
 - `--dirty-heap`: memory allocated without `MEMF_CLEAR` is filled with `0xA5`
   rather than zeros, as on real hardware, where it holds whatever was there.
 
+## Random programs
+
+`scripts/fuzz-gcc` looks for wrong code that no testsuite covers. It writes
+random C programs, and compares what they print with a build by the host's gcc:
+
+```shell
+scripts/fuzz-gcc $PREFIX --kind int64 --count 1000
+scripts/fuzz-gcc $PREFIX --kind loops --seed 5000 --baseline ~/m68k-amigaos-gcc-16.2-rc29
+```
+
+| `--kind` | programs |
+|---|---|
+| `calls` | functions that call each other with all kinds of arguments, with conditions and loops |
+| `loops` | small loops that move pointers, with conditional accesses to a structure |
+| `int64` | 64-bit arithmetic, comparisons and indexed memory |
+
+Each program is built with five random sets of options (`--configs`): a CPU, an
+`-O` level, and often `-fbaserel`, `-flto`, `-mregparm` or options that turn a
+pass off. The seed decides everything, so a failure can be repeated with
+`--seed N --count 1`. Use seeds that nobody has tried before to find something
+new.
+
+For each failure the script prints the two commands that repeat it, and keeps
+the program in `build-fuzz` (`--work`). With `--baseline`, it says whether another
+toolchain fails too. The programs are valid C: a program that the host's
+address and undefined behavior sanitizers reject is skipped.
+
+A new optimization needs programs that trigger it. Compare the assembly with
+and without its option for a few seeds, and extend the script if there is no
+difference.
+
+The script needs the host's gcc with libasan and libubsan. It is not part of
+`make check`.
+
 ## vamos
 
 The `vamos` board runs the tests under
