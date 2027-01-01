@@ -1,0 +1,9 @@
+Build the dummy CD-ROM backend selected in SDL_config_amiga.h, as
+CMakeLists.txt does. SDL_Init and SDL_Quit reference these functions.
+
+--- a/Makefile.amigaos3
++++ b/Makefile.amigaos3
+@@ -43,2 +43,1 @@
+-# Disabled modules
+-# src/cdrom/SDL_cdrom.go src/cdrom/amigaos/SDL_syscdrom.go
++GOBJS += src/cdrom/SDL_cdrom.go src/cdrom/dummy/SDL_syscdrom.go

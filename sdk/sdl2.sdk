@@ -1,0 +1,9 @@
+Short: Simple DirectMedia Layer 2 for AmigaOS 4
+Version: 2.30.5
+Url: https://github.com/AmigaPorts/SDL/releases/download/v2.30.5-amigaos4/SDL2.lha
+Sha256: a595857eec657de9213bf76a3cb97c9ac32b0c98c84f1f5d3b40d0219a56eb4d
+
+Targets: ppc-amigaos
+copy : SDL2/SDK/local/newlib/include ppc-amigaos/SDK/local/newlib/include
+copy : SDL2/SDK/local/newlib/lib ppc-amigaos/SDK/local/newlib/lib
+copy : SDL2/LICENSE.txt usr/share/doc/SDL2/LICENSE.txt

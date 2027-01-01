@@ -597,7 +597,7 @@ endif
 # Everything the release packages have; flexcat only for the native hosts.
 .PHONY: all-dist
 ifneq (,$(PPC_TARGET))
-all-dist: all zlib $(if $(HOST),,flexcat)
+all-dist: all all-sdk zlib $(if $(HOST),,flexcat)
 else
 all-dist: all all-sdk vbcc vlink zlib libpng $(if $(HOST),,flexcat)
 endif
@@ -2272,13 +2272,111 @@ endif
 # sdk installation
 # =================================================
 # sdk-<name> installs sdk/<name>.sdk
-SDKS := $(patsubst sdk/%.sdk,sdk-%,$(wildcard sdk/*.sdk))
-.PHONY: all-sdk $(SDKS)
-all-sdk: $(SDKS)
+# Some SDKs are supplied by the platform kit itself.
+ifeq ($(TARGET),ppc-amigaos)
+  BUNDLED_SDKS := ahi camd cgx filesysbox mui mcc_betterstring mcc_guigfx mcc_nlist mcc_texteditor mcc_thebar p96 warp3d xad
+else ifeq ($(TARGET),ppc-morphos)
+  BUNDLED_SDKS := ahi camd cgx guigfx mui openpci poseidon render reqtools xad
+else ifeq ($(TARGET),ppc-warpos)
+  BUNDLED_SDKS := ahi camd cgx reqtools warp3d xad
+endif
+
+SDK_FILES := $(shell grep -l '^Targets: .*$(TARGET)' sdk/*.sdk)
+ifneq (,$(PPC_TARGET))
+  SDK_PREREQ := ndk sfdc
+  $(addprefix sdk-,$(BUNDLED_SDKS)): ndk
+else
+  # Descriptors without a Targets line predate the PowerPC ports.
+  SDK_FILES += $(shell grep -L '^Targets:' sdk/*.sdk)
+  SDK_PREREQ := libnix
+endif
+SDKS := $(patsubst sdk/%.sdk,sdk-%,$(SDK_FILES))
+ifeq ($(TARGET),ppc-amigaos)
+sdk-guigfx: sdk-render
+else ifneq (,$(PPC_TARGET))
+$(filter sdk-mcc_%,$(SDKS)): sdk-mui
+endif
+.PHONY: all-sdk $(SDKS) $(addprefix sdk-,$(BUNDLED_SDKS))
+all-sdk: $(SDKS) $(addprefix sdk-,$(BUNDLED_SDKS))
+
+define install-sdk
+	$(L0)"sdk $(1)"$(L1) BUILD="$(BUILD)" HOST_RUNNER="$(HOST_RUNNER)" EXEEXT="$(EXEEXT)" TARGET_CC_FOR_BUILD="$(TARGET_CC_FOR_BUILD)" TARGET_AR_FOR_BUILD="$(TARGET_AR_FOR_BUILD)" FD2SFD_FOR_BUILD="$(FD2SFD_FOR_BUILD)" SFDC_FOR_BUILD="$(SFDC_FOR_BUILD)" LHA_FOR_BUILD="$(LHA_FOR_BUILD)" $(CURDIR)/scripts/sdk-install $(1) $(PREFIX) $(L2)
+endef
 
 # a static pattern rule: make skips the implicit rule search for phony targets
-$(SDKS): sdk-%: sdk/%.sdk libnix | $(LHA_PREREQ)
-	$(L0)"sdk $*"$(L1) BUILD="$(BUILD)" HOST_RUNNER="$(HOST_RUNNER)" EXEEXT="$(EXEEXT)" TARGET_CC_FOR_BUILD="$(TARGET_CC_FOR_BUILD)" TARGET_AR_FOR_BUILD="$(TARGET_AR_FOR_BUILD)" FD2SFD_FOR_BUILD="$(FD2SFD_FOR_BUILD)" SFDC_FOR_BUILD="$(SFDC_FOR_BUILD)" LHA_FOR_BUILD="$(LHA_FOR_BUILD)" $(CURDIR)/scripts/sdk-install $* $(PREFIX) $(L2)
+$(filter-out sdk-powersdl,$(SDKS)): sdk-%: sdk/%.sdk $(SDK_PREREQ) | $(LHA_PREREQ)
+	$(call install-sdk,$*)
+
+ifeq ($(TARGET),ppc-morphos)
+POWERSDL_SRC := $(BUILD)/sdk/powersdl_src/source
+POWERSDL_ADDONS := SDL_gfx SDL_image SDL_mixer SDL_net SDL_sound SDL_ttf smpeg
+POWERSDL_LIBS := $(addsuffix .a,$(addprefix lib,SDL $(POWERSDL_ADDONS)))
+sdk-powersdl: sdk/powersdl.sdk $(SDK_PREREQ) libgcc $(POWERSDL_SRC)/SDL/MorphOS/Makefile
+	$(call install-sdk,powersdl)
+	$(L0)"make PowerSDL"$(L1) $(MAKE) -C $(POWERSDL_SRC)/SDL/MorphOS \
+	  CC="$(TARGET)-gcc -std=gnu11 -fcommon" AR=$(TARGET)-ar \
+	  lib/libSDL.a lib/libb32/libSDL.a lib/libb32/libSDL-nc.a $(L2)
+	# The add-on FDs use sysv,r12base. Use the same glue generator as upstream.
+	$(L0)"make PowerSDL add-ons"$(L1) set -e; cd $(POWERSDL_SRC); \
+	  inc=$(PREFIX)/$(TARGET)/os-include; export AS=$(TARGET)-as AR=$(TARGET)-ar; \
+	  for name in $(POWERSDL_ADDONS); do \
+	    base=powersdl_$${name#SDL_}; clib=$$inc/clib/$${base}_protos.h; \
+	    case $$name in \
+	      SDL_sound) src=SDL_sound/MorphOS/libSDL_sound.c ;; \
+	      smpeg) src=smpeg/MorphOS/libsmpeg.c; base=smpeg; clib=smpeg/MorphOS/include/clib/smpeg_protos_real.h ;; \
+	      *) src=$$name/morphos/lib$${name}shared.c ;; \
+	    esac; \
+	    for mode in gluelib brelgluelib; do \
+	      dir=SDL/MorphOS/lib; flags=; \
+	      if test "$$mode" = brelgluelib; then dir=$$dir/libb32; flags=-mresident32; fi; \
+	      perl ../Development/gg/bin/cvinclude.pl --fd="$$inc/fd/$${base}_lib.fd" \
+	        --clib="$$clib" --$$mode="$$dir/lib$$name.a"; \
+	      test -s "$$dir/lib$$name.a"; \
+	      $(TARGET)-gcc -std=gnu11 -noixemul -mcpu=750 -Os -fcommon $$flags -I"$$inc/SDL" -c "$$src" -o "$$dir/$$name.o"; \
+	      $(TARGET)-ar rs "$$dir/lib$$name.a" "$$dir/$$name.o"; \
+	    done; \
+	  done $(L2)
+	cd $(POWERSDL_SRC)/SDL/MorphOS/lib && install -m 644 $(POWERSDL_LIBS) $(PREFIX)/$(TARGET)/lib/
+	install -m 644 $(POWERSDL_SRC)/SDL/MorphOS/lib/libsmpeg.a $(PREFIX)/$(TARGET)/lib/libnix/
+	set -e; cd $(POWERSDL_SRC)/SDL/MorphOS/lib/libb32; \
+	  for dir in $(PREFIX)/$(TARGET)/lib/libb32{,/libnix,/newlib}; do \
+	    mkdir -p "$$dir"; install -m 644 $(POWERSDL_LIBS) libSDL-nc.a "$$dir/"; \
+	  done
+
+$(POWERSDL_SRC)/SDL/MorphOS/Makefile: $(DOWNLOAD)/$(powersdl_ARCHIVE) $(DOWNLOAD)/$(ppc-morphos_ARCHIVE) $(wildcard patches/powersdl/*.diff) scripts/sdk-patch | $(LHA_PREREQ)
+	rm -rf $(BUILD)/sdk/powersdl_src
+	mkdir -p $(BUILD)/sdk
+	$(L0)"unpack PowerSDL"$(L1) cd $(BUILD)/sdk && $(LHA_FOR_BUILD) xf $(abspath $<) \
+	  'powersdl_src/source/SDL/MorphOS/*' 'powersdl_src/source/SDL/include/*' \
+	  'powersdl_src/source/SDL_*/morphos/libSDL_*shared.c' 'powersdl_src/source/SDL_sound/MorphOS/libSDL_sound.c' \
+	  'powersdl_src/source/smpeg/MorphOS/libsmpeg.c' 'powersdl_src/source/smpeg/MorphOS/include/clib/smpeg_protos_real.h' $(L2)
+	# Keep the publisher's generator and its Perl dependency in the build tree.
+	cd $(BUILD)/sdk/powersdl_src && $(LHA_FOR_BUILD) pq $(word 2,$^) morphossdk/sdk.pack | \
+	  tar -xJf - Development/gg/bin/cvinclude.pl Development/gg/bin/Tie/IxHash.pm
+	scripts/sdk-patch $(POWERSDL_SRC) $(wildcard patches/powersdl/*.diff)
+	touch $@
+endif
+
+ifeq ($(TARGET),m68k-amigaos)
+# The classic SDL SDK is built from source with the upstream AmigaOS 3 makefile.
+.PHONY: sdk-sdl
+all-sdk: sdk-sdl
+sdk-sdl: $(BUILD)/sdk/sdl/Makefile.amigaos3 sdk-ahi sdk-cgx libgcc vasm
+	$(L0)"make SDL"$(L1) $(MAKE) -C $(BUILD)/sdk/sdl -f Makefile.amigaos3 PREFX=$(PREFIX) CPU=68040 GCCDEFINES=-std=gnu89 \
+	  CC=$(TARGET)-gcc AS=$(TARGET)-as AR=$(TARGET)-ar RL=$(TARGET)-ranlib \
+	  VASM=$(if $(HOST),$(BUILD_TOOLS_PREFIX),$(PREFIX))/bin/vasmm68k_mot $(L2)
+	mkdir -p $(PREFIX)/usr/{include/SDL,lib,share/doc/SDL}
+	install -m 644 $(BUILD)/sdk/sdl/{include,amiga/makefile-support}/*.h $(PREFIX)/usr/include/SDL/
+	install -m 644 $(BUILD)/sdk/sdl/libSDL.a $(PREFIX)/usr/lib/
+	install -m 644 $(BUILD)/sdk/sdl/{README,README-SDL.txt,README.AmigaOS,CREDITS,COPYING,BUGS} $(PREFIX)/usr/share/doc/SDL/
+
+$(BUILD)/sdk/sdl/Makefile.amigaos3: $(DOWNLOAD)/$(sdl_ARCHIVE) $(wildcard patches/sdl/*.diff) scripts/sdk-patch
+	rm -rf $(@D)
+	mkdir -p $(@D)
+	tar -xzf $< --strip-components=1 -C $(@D)
+	scripts/sdk-patch $(@D) $(wildcard patches/sdl/*.diff)
+	touch $@
+endif
 
 # =================================================
 # tag a release

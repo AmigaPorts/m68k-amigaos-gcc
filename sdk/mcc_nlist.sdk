@@ -9,6 +9,8 @@ MCC_NList/Developer/Autodocs/MCC/MCC_NList.doc
 MCC_NList/Developer/Autodocs/MCC/MCC_NListtree.doc
 MCC_NList/Developer/Autodocs/MCC/MCC_NListview.doc
 MCC_NList/Developer/Autodocs/MCC/NList_mcc.doc
+
+Targets: m68k-amigaos ppc-morphos ppc-warpos
 MCC_NList/Developer/C/include/mui/NBalance_mcc.h
 MCC_NList/Developer/C/include/mui/NBitmap_mcc.h
 MCC_NList/Developer/C/include/mui/NFloattext_mcc.h

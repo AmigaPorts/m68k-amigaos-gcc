@@ -1,0 +1,6 @@
+--- AmiSSL/Developer/sfd/amissl_lib.sfd
++++ AmiSSL/Developer/sfd/amissl_lib.sfd
+@@ -5366,2 +5366,3 @@
+ int BIO_socket_ready(int fd, int for_read) (d0,d1)
++==reserve 9
+ ==end
