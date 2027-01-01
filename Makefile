@@ -542,6 +542,7 @@ help:
 	echo
 	echo "make all                 build and install all"
 	echo "make all-dist            all, plus what the release packages add: sdks, vbcc, vlink, zlib, libpng, flexcat"
+	echo "make check-package       check installed tools, SDK headers and runtimes after all-dist"
 	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library)"
 	echo "make m68k-amigaos-native build all and the sdks to run on AmigaOS, with this toolchain, into NATIVE_PREFIX"
 	echo "make m68k-amigaos-native-lha  package them as an .lha archive"
@@ -791,7 +792,7 @@ package-lha: package
 ifeq ($(TARGET),ppc-warpos)
 # A prefix from an earlier build may still contain the GCC 9 SDK libraries.
 .PHONY: check-warpos-libs
-package: check-warpos-libs
+package check-package: check-warpos-libs
 check-warpos-libs:
 	cmp "$$($(CHECK_CC) -print-libgcc-file-name)" "$(CHECK_PREFIX)/$(TARGET)/lib/libgccwos.a"
 	@for file in $(BUILD)/ndk-include/gg/$(TARGET)/{lib,newlib/lib}/*.a; do \
@@ -835,6 +836,189 @@ CHECK_PREFIX ?= $(PREFIX)
 CHECK_DIR := $(BUILD)/check-package
 CHECK_CC = "$(CHECK_PREFIX)/bin/$(TARGET)-gcc"
 CHECK_CXX = "$(CHECK_PREFIX)/bin/$(TARGET)-g++"
+
+.PHONY: check-link check-package
+check-link check-package: export PATH := $(CHECK_PREFIX)/bin:$(PATH)
+check-link:
+	mkdir -p "$(CHECK_DIR)"
+ifneq (,$(PPC_TARGET))
+	sysroot=$$($(CHECK_CC) -print-sysroot) && test -n "$$sysroot" && \
+	  [[ "$$(realpath "$$sysroot")/" == "$$(realpath "$(CHECK_PREFIX)")/"* ]]
+endif
+	@printf '%s\n' '#include <stdio.h>' \
+	  'int main(void) { return puts("Hello") < 0; }' | $(CHECK_CC) -O2 -x c -o "$(CHECK_DIR)/hello-c" -
+	@printf '%s\n' '#include <iostream>' \
+	  '#include <string>' \
+	  'static_assert(_GLIBCXX_RELEASE == __GNUC__, "C++ headers and compiler must match");' \
+	  '#if defined(__WARPOS__) && defined(__GTHREADS)' \
+	  '#include <mutex>' \
+	  'static_assert(alignof(__gthread_mutex_t) >= alignof(void *));' \
+	  '#endif' \
+	  'int main() { std::cout << std::string("Hello") << std::endl; }' | $(CHECK_CXX) -std=c++17 -O2 -x c++ -Wl,-Map,"$(CHECK_DIR)/cxx.map" -o "$(CHECK_DIR)/hello-cxx" -
+	# Check that the SDK did not shadow this compiler's libstdc++.
+	grep -Fq "/lib/gcc/$(TARGET)/$$($(CHECK_CXX) -dumpversion)/libstdc++.a(" "$(CHECK_DIR)/cxx.map"
+	@printf '%s\n' '#include <expected>' \
+	  '#include <span>' \
+	  '#ifdef __WARPOS__' \
+	  '#include <filesystem>' \
+	  '#include <format>' \
+	  '#endif' \
+	  'int main() {' \
+	  '  int data[] = {1, 2, 3};' \
+	  '  std::expected<int, int> value{std::span(data).back()};' \
+	  '#ifdef __WARPOS__' \
+	  '  return !std::filesystem::exists(std::format("RAM:{}", value.value()));' \
+	  '#else' \
+	  '  return value.value() != 3;' \
+	  '#endif' \
+	  '}' | $(CHECK_CXX) -std=c++23 -O2 -x c++ -o "$(CHECK_DIR)/hello-cxx23" -
+	@printf '%s\n' '#include <objc/Object.h>' \
+	  '#include <objc/runtime.h>' \
+	  '@interface Hello : Object @end' \
+	  '@implementation Hello @end' \
+	  'int main(void) { return objc_getClass("Hello") == Nil; }' > "$(CHECK_DIR)/hello.m"
+	$(CHECK_CC) -O2 "$(CHECK_DIR)/hello.m" -lobjc -o "$(CHECK_DIR)/hello-objc"
+ifeq ($(TARGET),ppc-morphos)
+	$(CHECK_CC) -mclib=newlib -O2 "$(CHECK_DIR)/hello.m" -lobjc -o "$(CHECK_DIR)/hello-objc-newlib"
+	@printf '%s\n' '#include <cstdlib>' \
+	  '#include <iostream>' \
+	  '#include <newlib.h>' \
+	  '#include <string>' \
+	  'static thread_local std::string number("42");' \
+	  'int main() { std::cout << std::atoi(number.c_str()) << std::endl; }' > "$(CHECK_DIR)/newlib.cc"
+	set -e; for model in '' -mbaserel32 -mresident32; do \
+	  dir=$$($(CHECK_CC) -mclib=newlib $$model -print-multi-directory); \
+	  case "$$model" in '') test "$$dir" = newlib ;; *) test "$$dir" = libb32/newlib ;; esac; \
+	  $(CHECK_CXX) -mclib=newlib $$model -std=c++17 -O2 -Wl,-Map,"$(CHECK_DIR)/newlib.map" \
+	    "$(CHECK_DIR)/newlib.cc" -o "$(CHECK_DIR)/hello-newlib$$model"; \
+	  grep -Fq "/lib/$$dir/libc.a(" "$(CHECK_DIR)/newlib.map"; \
+	  grep -Fq "/lib/gcc/$(TARGET)/$$($(CHECK_CXX) -dumpversion)/$$dir/libstdc++.a(" "$(CHECK_DIR)/newlib.map"; \
+	done
+	@printf '%s\n' '#include <string>' \
+	  'int main() { try { throw std::string("Hello"); } catch (const std::string &s) { return s.empty(); } }' | $(CHECK_CXX) -noixemul -mbaserel32 -O2 -x c++ -o "$(CHECK_DIR)/hello-libnix" -
+endif
+	file "$(CHECK_DIR)"/hello-{c,cxx,objc}
+
+PACKAGE_CRT_m68k-amigaos := -mcrt=newlib -mcrt=nix20 -mcrt=nix13 -mcrt=library -mcrt=ixemul -mcrt=clib2
+PACKAGE_CRT_ppc-amigaos := -mcrt=newlib -mcrt=clib2 -mcrt=clib2-ts -mcrt=clib4
+PACKAGE_CRT_ppc-morphos := -mclib=ixemul -mclib=libnix -mclib=newlib
+PACKAGE_CRT_ppc-warpos := -mclib=newlib
+
+check-package: check-link
+	set -e; for tool in fd2pragma fd2sfd flexcat sfdc; do test -x "$(CHECK_PREFIX)/bin/$$tool"; done
+	@printf '%s\n' '#include <exec/types.h>' \
+	  '#include <SDI_compiler.h>' \
+	  '#include <libraries/mui.h>' \
+	  '#include <mui/NList_mcc.h>' \
+	  '#if defined(__amigaos4__) || defined(__MORPHOS__)' \
+	  '#include <proto/codesets.h>' \
+	  '#endif' \
+	  '#ifdef __amigaos4__' \
+	  '#include <stddef.h>' \
+	  '#include <proto/amissl.h>' \
+	  '#include <proto/amisslmaster.h>' \
+	  '#include <proto/guigfx.h>' \
+	  '#include <proto/render.h>' \
+	  '_Static_assert(offsetof(struct CodesetsIFace, CodesetsConvertUTF32toUTF16)' \
+	  '               == sizeof(struct InterfaceData) + 5 * sizeof(void *),' \
+	  '               "Missing reserved Codesets interface slot");' \
+	  '#endif' | $(CHECK_CC) -x c -fsyntax-only -
+	@printf '%s\n' '#include <math.h>' \
+	  '#include <stdio.h>' \
+	  '#include <stdlib.h>' \
+	  'int main(int argc, char **argv) {' \
+	  '  double value = strtod(argc > 1 ? argv[1] : "4", NULL);' \
+	  '  return printf("%g\n", sqrt(value)) < 0;' \
+	  '}' > "$(CHECK_DIR)/runtime.c"
+	set -e; for crt in $(PACKAGE_CRT_$(TARGET)); do \
+	  $(CHECK_CC) $$crt $(if $(filter ppc-amigaos,$(TARGET)),-athread=native) -O2 -fno-builtin \
+	    "$(CHECK_DIR)/runtime.c" -lm -o "$(CHECK_DIR)/hello$$crt"; \
+	done
+	@printf '%s\n' '#include <zlib.h>' 'int main(void) { return !zlibVersion(); }' | \
+	  $(CHECK_CC) -x c - -lz -o "$(CHECK_DIR)/hello-zlib"
+ifneq ($(TARGET),ppc-warpos)
+	@printf '%s\n' '#include <SDL/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
+	  $(CHECK_CC) $(if $(filter m68k-amigaos,$(TARGET)),-m68040 -mhard-float -mcrt=nix20 -I"$(CHECK_PREFIX)/usr/include" -L"$(CHECK_PREFIX)/usr/lib") \
+	    -x c - -lSDL -o "$(CHECK_DIR)/hello-sdl"
+endif
+ifeq ($(TARGET),ppc-morphos)
+	# Force one stub from each add-on into the link. A resident link can
+	# succeed with the flat archive, so check the selected multilib too.
+	@set -e; for crt in ixemul libnix newlib; do for model in '' -mresident32; do \
+	  dir=$$($(CHECK_CC) -mclib=$$crt $$model -print-multi-directory); \
+	  printf '%s\n' '#include <SDL/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
+	    $(CHECK_CC) -mclib=$$crt $$model -x c - -Wl,-Map,"$(CHECK_DIR)/sdl.map" \
+	      -Wl,-u,pixelColor,-u,IMG_Load,-u,Mix_OpenAudio,-u,SDLNet_Init,-u,Sound_Init,-u,TTF_Init,-u,SMPEG_play \
+	      $(addprefix -l,$(POWERSDL_ADDONS)) -lSDL -o "$(CHECK_DIR)/hello-sdl-$$crt$$model"; \
+	  if test -n "$$model"; then for name in SDL $(POWERSDL_ADDONS); do \
+	    grep -Fq "/lib/$$dir/lib$$name.a(" "$(CHECK_DIR)/sdl.map"; \
+	  done; fi; \
+	done; done
+endif
+ifeq ($(TARGET),ppc-amigaos)
+	@printf '%s\n' '#include <SDL2/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
+	  $(CHECK_CC) -x c - -lSDL2 -o "$(CHECK_DIR)/hello-sdl2"
+	@printf '%s\n' '#include <GL/gl.h>' 'int main(void) { glClear(GL_COLOR_BUFFER_BIT); return 0; }' | \
+	  $(CHECK_CC) -x c - -lGL -o "$(CHECK_DIR)/hello-minigl"
+endif
+ifeq ($(TARGET),ppc-warpos)
+	# The SDK and Newlib must agree on timeval in either include order.
+	@set -e; for first in devices/timer.h sys/time.h; do \
+	  printf '%s\n' '#include <devices/timer.h>' '#include <sys/time.h>' \
+	    'static_assert(sizeof(struct timeval) == 8);' \
+	    'struct timeval t = { -1, 0 };' \
+	    'time_t *seconds = &t.tv_secs;' 'suseconds_t *micros = &t.tv_micro;' | \
+	    $(CHECK_CXX) -std=c++17 -include "$$first" -fsyntax-only -x c++ -; \
+	done
+	# Both explicit and CPU-implied soft float would call the wrong runtime ABI.
+	@set -e; for flag in -msoft-float -mcpu=405; do \
+	  if LC_ALL=C $(CHECK_CC) $$flag -fsyntax-only "$(CHECK_DIR)/runtime.c" 2>"$(CHECK_DIR)/float.log"; then \
+	    echo "WarpOS unexpectedly accepted $$flag" >&2; exit 1; \
+	  fi; \
+	  grep -F 'WarpOS requires the hardware floating-point ABI' "$(CHECK_DIR)/float.log" || \
+	    { cat "$(CHECK_DIR)/float.log" >&2; exit 1; }; \
+	done
+	$(CHECK_CC) -mhard-float -O2 -fno-builtin "$(CHECK_DIR)/runtime.c" -lm -o "$(CHECK_DIR)/hello-hard-float"
+	# Hunk load-time relocations cannot represent half an address.
+	set -e; for archive in "$(CHECK_PREFIX)/$(TARGET)/lib/"{startupwos.o,libgccwos.a} \
+	  "$(CHECK_PREFIX)/$(TARGET)/newlib/lib/"{libcwos.a,libglosswos.a,libm.a,libpthread.a,libamigawos.a} \
+	  "$$($(CHECK_CXX) -print-file-name=libstdc++.a)" "$$($(CHECK_CXX) -print-file-name=libsupc++.a)"; do \
+	  relocs="$(CHECK_DIR)/$${archive##*/}.relocs"; \
+	  $(TARGET)-readelf -r "$$archive" > "$$relocs"; \
+	  grep -q R_PPC_ADDR32 "$$relocs"; \
+	  if grep -E 'R_PPC_(ADDR|REL)16_(HA|LO)' "$$relocs"; then \
+	    echo "Non-relocatable objects in $$archive" >&2; exit 1; \
+	  fi; \
+	done
+	$(TARGET)-nm "$(CHECK_PREFIX)/$(TARGET)/lib/wosstart68k.o" | awk '\
+	  $$1 == "U" && $$2 == "_LinkerDB" { db++ } \
+	  $$1 == "U" && $$2 == "_start" { start++ } \
+	  END { exit !(NR == 2 && db && start) }'
+	@printf '%s\n' '#include <semaphore.h>' \
+	  '#include <threads.h>' \
+	  '#include <newlib.h>' \
+	  '#include <regex.h>' \
+	  '#include <time.h>' \
+	  '#include <clib/alib_protos.h>' \
+	  '_Static_assert(__NEWLIB__ >= 4, "Old WarpOS SDK headers");' \
+	  'int main(void) {' \
+	  '  sem_t s;' \
+	  '  regex_t re;' \
+	  '  if (regcomp(&re, "[a-z]+", REG_EXTENDED)) return 1;' \
+	  '  regfree(&re);' \
+	  '  tzset();' \
+	  '  thrd_yield();' \
+	  '  return sem_init(&s, 0, 1) || sem_wait(&s) || sem_post(&s)' \
+	  '    || sem_destroy(&s) || !FastRand(1);' \
+	  '}' | $(CHECK_CC) -O2 -D_POSIX_THREADS -x c -o "$(CHECK_DIR)/hello-warpos" - -lpthread -lamigawos
+	# A broken constructor list can link successfully and crash before main.
+	@if test -n "$(VOLAMOS_HOST)$(SIM)"; then \
+	  set -e; for prog in hello-c hello-cxx hello-warpos; do \
+	    echo "Running $$prog under Volamos"; \
+	    "$(SIM_BIN)" --cpu 68040 --ppc=warpos --timeout 30 "$(CHECK_DIR)/$$prog"; \
+	  done; \
+	fi
+endif
 
 # =================================================
 # update all projects
@@ -2478,6 +2662,12 @@ LIBNIX4_IF_MISSING = $(call if-missing,$(BUILD)/libnix/libb/libnix4.library,libn
 RUNTEST_SIM = $(if $(SIM), SIM=$(SIM))
 SIM_BIN = $(or $(SIM),$(VOLAMOS))
 SIM_PREREQ = $(if $(SIM),,$(VOLAMOS))
+
+ifeq ($(TARGET),ppc-warpos)
+ifneq (,$(VOLAMOS_HOST)$(SIM))
+check-package: $(SIM_PREREQ)
+endif
+endif
 
 BOARD_PREREQ = $(if $(filter volamos%,$(board)),$(SIM_PREREQ))
 BOARD_PREREQ += $(if $(findstring -mcrt=clib2,$(board)),$(CLIB2_IF_MISSING))

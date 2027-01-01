@@ -16,8 +16,8 @@
 #   HEADS      for the final state: the heads that pending wrote to
 #              $GITHUB_OUTPUT, so the result lands on the commits marked
 #              pending even if a pull request moved on during the run
-#   MAKE_ARGS  the run's make arguments, which name the status, so that
-#              runs with different ones are separate checks
+#   BUILD_RUNNER  the dispatch's runner label, for separate host checks
+#   MAKE_ARGS  the run's make arguments, for separate target checks
 #   RUN_URL    the link the status points to
 #   GH_TOKEN   a token that may write commit statuses in the module repos;
 #              without one the script only says so
@@ -28,8 +28,13 @@ state=$1
 
 [ -n "$GH_TOKEN" ] || { echo "::notice::no PR_STATUS_TOKEN: not reporting on the module pull requests"; exit 0; }
 
-# GitHub rejects a context longer than 100 characters
-context=$(printf '%.100s' "toolchain${MAKE_ARGS:+ (make $MAKE_ARGS)}")
+# Keep the existing default Linux check. Put other runner labels before
+# the make arguments so they survive GitHub's 100-character limit.
+context=toolchain
+if [ "${BUILD_RUNNER:-ubuntu-24.04}" != ubuntu-24.04 ]; then
+	context="$context [$BUILD_RUNNER]"
+fi
+context=$(printf '%.100s' "$context${MAKE_ARGS:+ (make $MAKE_ARGS)}")
 case $state in
 pending) description="running" ;;
 success) description="passed" ;;
