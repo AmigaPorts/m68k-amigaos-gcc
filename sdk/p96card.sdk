@@ -1,9 +1,7 @@
 Short: P96 graphics card driver development files
-Version: 3.7.0
+Version: 3.7.1
 Url: https://aminet.net/dev/misc/P96CardDevelop.lha
-Sha256: c8fb25959284aff936a3d2b8bfc501b3917426ab04480a64fa99db9402a114fb
-
-patch : Picasso96_chip.fd.diff
+Sha256: 83cb5d7f1c83e7d5f4b19dba9e4d4ffef3e215d43b98e80199f2c7c54b8b7c24
 
 copy : Picasso96Develop/PrivateInclude/boardinfo.h m68k-amigaos/include/boardinfo.h
 copy : Picasso96Develop/PrivateInclude/boardinfo.i m68k-amigaos/include/boardinfo.i

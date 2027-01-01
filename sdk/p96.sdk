@@ -1,9 +1,7 @@
 Short: P96 retargetable graphics system
-Version: 3.7.0
+Version: 3.7.1
 Url: https://aminet.net/dev/misc/P96Develop.lha
-Sha256: b232646284ed540a27492e4c1aaa19d66fbad06e93e0446656a5605969c49709
-
-patch : Picasso96_protos.h.diff
+Sha256: 89e68d2b2428ee5b7a08aa4e5d8faae18fc4ebe3f23bb71a0bb6df9130ba451b
 
 Picasso96Develop/Include/libraries/Picasso96.i
 Picasso96Develop/Include/libraries/Picasso96.h
