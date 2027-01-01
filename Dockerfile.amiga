@@ -1,60 +1,50 @@
-ARG BASE_IMAGE="amigadev/crosstools:m68k-amigaos-gcc10"
-FROM ${BASE_IMAGE}
+ARG TARGET
+ARG BASE_IMAGE="amigadev/crosstools:${TARGET:?Pass --build-arg TARGET=<target>}"
+FROM ${BASE_IMAGE} AS bootstrap
+
+FROM amigadev/docker-base:latest
+ARG TARGET
+RUN : "${TARGET:?Pass --build-arg TARGET=<target>}"
 
 WORKDIR /root
-
-RUN mkdir -p /opt/build-binutils && \
-    ln -s /usr/bin/x86_64-linux-gnu-as /opt/build-binutils/as && \
-    ln -s /usr/bin/x86_64-linux-gnu-ld /opt/build-binutils/ld && \
-    ln -s /usr/bin/x86_64-linux-gnu-gcc /opt/build-binutils/cc && \
-    ln -s /usr/bin/x86_64-linux-gnu-gcc /opt/build-binutils/gcc && \
-    ln -s /usr/bin/x86_64-linux-gnu-g++ /opt/build-binutils/c++ && \
-    ln -s /usr/bin/x86_64-linux-gnu-g++ /opt/build-binutils/g++ && \
-    ln -s /usr/bin/x86_64-linux-gnu-ar /opt/build-binutils/ar && \
-    ln -s /usr/bin/x86_64-linux-gnu-ranlib /opt/build-binutils/ranlib && \
-    ln -s /usr/bin/x86_64-linux-gnu-strip /opt/build-binutils/strip
-
+ENV BOOTSTRAP_PREFIX="/opt/${TARGET}"
+COPY --from=bootstrap ${BOOTSTRAP_PREFIX}/ ${BOOTSTRAP_PREFIX}/
 COPY ./ ./
 
-ARG PATHPREFIX="m68k-amigaos-native"
+ARG PATHPREFIX="${TARGET}-native"
 ARG BINUTILS_BRANCH="amiga-2.47"
 ARG GCC_BRANCH="amiga16.2"
 ARG NEWLIB_BRANCH="amiga"
 ARG MAKE_VERBOSE=""
 
-ENV PATH="/opt/build-binutils:${PATH}" \
+ENV TARGET="${TARGET}" \
+    HOST="${TARGET}" \
     PREFIX="/opt/${PATHPREFIX}" \
-    HOST="m68k-amigaos" \
-    BUILD_TRIPLET="x86_64-linux-gnu" \
-    HOST_RUNNER="vamos -C 68040 --" \
-    VERBOSE="${MAKE_VERBOSE}" \
-    BUILD_CC="x86_64-linux-gnu-gcc -B/opt/build-binutils/" \
-    BUILD_CXX="x86_64-linux-gnu-g++ -B/opt/build-binutils/"
-ENV CC_FOR_BUILD="${BUILD_CC}" \
-    CXX_FOR_BUILD="${BUILD_CXX}"
+    VERBOSE="${MAKE_VERBOSE}"
 
-RUN test "$(${CC} -dumpmachine)" = "${HOST}" && \
-    test "$(x86_64-linux-gnu-gcc -dumpmachine)" = "${BUILD_TRIPLET}" && \
-    command -v vamos && \
-    command -v lha && \
-    echo "BUILD_ARCH:      ${BUILD_TRIPLET}" && \
+RUN test "$("${BOOTSTRAP_PREFIX}/bin/${TARGET}-gcc" -dumpmachine)" = "${HOST}" && \
+    test -x "${BOOTSTRAP_PREFIX}/bin/lha" && \
+    echo "BUILD_ARCH:      $(cc -dumpmachine)" && \
     echo "HOST_ARCH:       ${HOST}" && \
     echo "PREFIX:          ${PREFIX}" && \
     echo "BINUTILS_BRANCH: ${BINUTILS_BRANCH}" && \
     echo "GCC_BRANCH:      ${GCC_BRANCH}" && \
-    echo "NEWLIB_BRANCH:   ${NEWLIB_BRANCH}" && \
     make branch mod=binutils branch=${BINUTILS_BRANCH} && \
     make branch mod=gcc branch=${GCC_BRANCH} && \
-    make branch mod=newlib-cygwin branch=${NEWLIB_BRANCH} && \
+    if [ "${TARGET}" != ppc-amigaos ]; then \
+        make branch mod=newlib-cygwin branch=${NEWLIB_BRANCH}; \
+    fi && \
     make update && \
-    make gcc-prerequisites && \
-    make volamos
+    make gcc-prerequisites
 
 ARG BUILD_TARGET="all"
 ARG SDK_TARGET="all-sdk"
 
 RUN echo "BUILD_TARGET: ${BUILD_TARGET}" && \
     echo "SDK_TARGET:   ${SDK_TARGET}" && \
+    if [ "${TARGET}" = m68k-amigaos ]; then \
+        export HOST_RUNNER="vamos -C 68040 --" && command -v vamos && make volamos; \
+    fi && \
     make -j "$(nproc)" ${BUILD_TARGET} && \
     if [ -n "${SDK_TARGET}" ]; then \
         make -j 4 ${SDK_TARGET}; \

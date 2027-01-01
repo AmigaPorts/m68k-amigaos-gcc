@@ -2,18 +2,69 @@
     "builds": [
         {
             "DockerRoot": "amigadev",
-            "DockerImage": "m68k-amigaos",
-            "DockerTag": "latest",
+            "DockerImage": "crosstools",
+            "DockerTag": "m68k-amigaos",
             "Dockerfile": "Dockerfile",
             "Platforms": [
                 "amd64",
                 "arm64"
             ],
-            "BuildIfSuccessful": [
-                "AmigaDev/docker-amiga-gcc"
-            ],
-            "BuildParam": "m68k-amigaos",
+            "BuildIfSuccessful": [],
+            "BuildParam": "AmigaOS",
+            "Target": "m68k-amigaos",
+            "Publish": true,
             "PathPrefix": "m68k-amigaos",
+            "BinutilsBranch": "amiga-2.47",
+            "GCCBranch": "amiga16.2"
+        },
+        {
+            "DockerRoot": "amigadev",
+            "DockerImage": "crosstools",
+            "DockerTag": "ppc-amigaos",
+            "Dockerfile": "Dockerfile",
+            "Platforms": [
+                "amd64",
+                "arm64"
+            ],
+            "BuildIfSuccessful": [],
+            "BuildParam": "AmigaOS",
+            "Target": "ppc-amigaos",
+            "Publish": true,
+            "PathPrefix": "ppc-amigaos",
+            "BinutilsBranch": "amiga-2.47",
+            "GCCBranch": "amiga16.2"
+        },
+        {
+            "DockerRoot": "amigadev",
+            "DockerImage": "crosstools",
+            "DockerTag": "ppc-morphos",
+            "Dockerfile": "Dockerfile",
+            "Platforms": [
+                "amd64",
+                "arm64"
+            ],
+            "BuildIfSuccessful": [],
+            "BuildParam": "MorphOS",
+            "Target": "ppc-morphos",
+            "Publish": true,
+            "PathPrefix": "ppc-morphos",
+            "BinutilsBranch": "amiga-2.47",
+            "GCCBranch": "amiga16.2"
+        },
+        {
+            "DockerRoot": "amigadev",
+            "DockerImage": "crosstools",
+            "DockerTag": "ppc-warpos",
+            "Dockerfile": "Dockerfile",
+            "Platforms": [
+                "amd64",
+                "arm64"
+            ],
+            "BuildIfSuccessful": [],
+            "BuildParam": "WarpOS",
+            "Target": "ppc-warpos",
+            "Publish": true,
+            "PathPrefix": "ppc-warpos",
             "BinutilsBranch": "amiga-2.47",
             "GCCBranch": "amiga16.2"
         }
