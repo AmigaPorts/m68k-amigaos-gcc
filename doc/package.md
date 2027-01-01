@@ -2,8 +2,8 @@ Part of the [Amiga GCC Development Manual](devel.md).
 
 # Packaging the toolchain
 
-These targets archive the toolchain installed in `PREFIX` for
-redistribution:
+These targets archive the toolchain installed in `PREFIX`. Packaging leaves
+the original installation and its SDK intact.
 
 ```
 make package      # builds a .tar.xz archive
@@ -12,6 +12,20 @@ make package-lha  # builds a .lha archive
 Native builds use the build machine's OS and architecture in the filename.
 Cross builds use `HOST`, so their filenames identify the system on which the
 tools run rather than the build machine.
+
+For all PowerPC targets the default package omits the publisher's base
+SDK and includes [install-sdk.sh](../README.md#powerpc-downloads)
+in its root. Package from the same build directory used to install the SDK.
+For a private build or an offline CI worker, include the installed SDK with
+
+```sh
+make package TARGET=ppc-morphos WITH_SDK=1
+make package TARGET=ppc-amigaos WITH_SDK=1
+make package TARGET=ppc-warpos WITH_SDK=1
+```
+
+These commands use the same output names as ordinary packages. Keep full
+packages local. The m68k package still includes its NDK. See [PowerPC SDK redistribution](../COPYING-THIRD-PARTY.md#powerpc-sdk-redistribution).
 
 ## Nix package
 

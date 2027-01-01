@@ -70,6 +70,10 @@ cd m68k-amigaos-gcc
 make update
 ```
 
+The default target is `m68k-amigaos`. Pass `TARGET=` on each PowerPC
+invocation or export it in your shell. Run `make -s print-TARGET` to see
+the active target. A command-line selection applies only to that invocation.
+
 The default configuration builds GCC 16.2. `make branch` selects another GCC
 branch, as described under [Version management](branches.md).
 
@@ -100,20 +104,147 @@ time make all -j$(nproc)
 A full bootstrap takes roughly 5 to 15 minutes on current Linux hardware,
 most of it in the multilib phases.
 
+## PowerPC cross compilers
+
+Run the builds one at a time in the same checkout. They share the sources
+in `projects/` and remember a separate installation prefix for each target.
+
+```sh
+make -j4 all TARGET=ppc-amigaos PREFIX=$HOME/ppc-amigaos-gcc
+make -j4 all TARGET=ppc-morphos PREFIX=$HOME/ppc-morphos-gcc
+make -j4 all TARGET=ppc-warpos PREFIX=$HOME/ppc-warpos-gcc
+```
+
+The prefix is saved in `build-<system>-<target>/.prefix`. Switching back
+to a target automatically restores its prefix. After the builds above,
+the following commands use the WarpOS prefix first and the MorphOS prefix
+for the last two commands.
+
+```sh
+make TARGET=ppc-warpos package
+make TARGET=ppc-morphos ndk
+make TARGET=ppc-morphos all
+```
+
+`make clean TARGET=ppc-morphos` removes the MorphOS build tree and its
+saved prefix. With no target set, `make clean` cleans the m68k build.
+
+| Target | SDK archive | Target files under the prefix |
+|---|---|---|
+| `ppc-amigaos` | Hyperion SDK 54.25 | `ppc-amigaos/SDK/` with the OS4 and ExecSG headers and newlib |
+| `ppc-morphos` | MorphOS SDK 20260529 | `ppc-morphos/` with the ABox headers, ixemul and libnix files |
+| `ppc-warpos` | Aminet ppc-warpos-gcc | `ppc-warpos/` with WarpOS headers and FD files |
+
+Each cross build includes binutils, C, C++ and Objective-C compilers,
+`fd2pragma`, `sfdc` and `fd2sfd`. As on m68k, `all-dist` adds FlexCat
+and its translation templates on Linux and macOS.
+
+### C runtime selection
+
+Use the same runtime option when compiling and linking. The table covers
+the runtimes installed by `make all`. See [C runtimes](runtimes.md) for
+the differences between the m68k variants.
+
+| Target | Default | Other options |
+|---|---|---|
+| `m68k-amigaos` | `-mcrt=newlib` | `-mcrt=clib2`, `-mcrt=ixemul`, `-mcrt=nix20`, `-mcrt=nix13`, `-mcrt=library` |
+| `ppc-amigaos` | `-mcrt=newlib` | `-mcrt=clib2`, `-mcrt=clib2-ts`, `-mcrt=clib4` |
+| `ppc-morphos` | `-mclib=ixemul` | `-mclib=libnix` (also `-noixemul`), `-mclib=newlib` |
+| `ppc-warpos` | `-mclib=newlib` | — |
+
+Use the runtime name as a make target, for example
+`make TARGET=ppc-morphos libnix` or `make TARGET=ppc-warpos newlib`.
+When the SDK supplies the runtime, `update-<runtime>` fetches the SDK
+archive and `make <runtime>` installs it through the existing `ndk` rule.
+The source builds of `ixemul-full` and `libnix4.library` are m68k only.
+
+Classic AmigaOS, MorphOS and WarpOS build static Newlib from the same
+`projects/newlib-cygwin` checkout. Run `make TARGET=ppc-warpos update-newlib`
+to update it.
+AmigaOS 4 uses the SDK's import stubs for the native PowerPC
+[`newlib.library`](https://wiki.amigaos.net/wiki/Newlib_Library).
+
+On MorphOS, `make TARGET=ppc-morphos newlib` builds the ABox startup objects
+and libraries for the normal, `-mbaserel32` and `-mresident32` modes. Use
+`-mclib=newlib` when compiling and linking. The port uses AmigaDOS paths
+and requires timer.device V51. It shares Newlib state such as errno between
+tasks. The SDK supplies the default ixemul and optional libnix.
+
+Both AmigaOS targets build clib2 from the same `projects/clib2` checkout.
+Run `make TARGET=ppc-amigaos update-clib2` once, then rebuild each target
+in turn. Each has its own build directory and installed libraries.
+The [runtime sources](../SOURCES.md#runtime-sources) describe which
+libraries depend on target-specific startup code and SDK interfaces.
+
+AmigaOS 4 installs clib2 and clib4 in the SDK. For dynamic linking with the C driver,
+use `-use-dynld -athread=native`. These libraries lack the SPE startup
+files needed to link A1222 programs with `-mcpu=8548`. For Objective-C
+with clib2 or exceptions, use `-athread=native` when linking with gcc.
+
+MorphOS defaults to ixemul. Use `-noixemul` for libnix. Both have
+base-relative libraries for `-mbaserel32`. The Objective-C framework
+headers are installed alongside the system headers.
+
+For WarpOS, the `newlib` target builds `libcwos.a`, `libglosswos.a`,
+`libm.a` and [Hedeon's startup code](../SOURCES.md#ppc-warpos) from source.
+It builds a private 68k assembler from the same binutils checkout to
+assemble `wosstart68k.o`. The WarpOS compiler builds `startupwos.o` and `end.o`.
+
+WarpOS uses the hardware floating-point ABI. Use the compiler default or
+`-mhard-float` for all objects and libraries. GCC rejects `-msoft-float`
+and CPU selections that imply it, such as `-mcpu=405`. Mixing the two
+calling conventions can give incorrect results for division and integer
+conversions.
+
+All four targets build libstdc++ and libsupc++ from the selected GCC.
+WarpOS installs that GCC's complete `libgcc.a` as `libgccwos.a`, including
+the unwinder, arithmetic helpers and thread support. When upgrading from
+an earlier WarpOS build, use a clean build directory and a fresh prefix
+to avoid leftover GCC 9 libraries. Rebuild applications using old C++
+headers, embedded locks or Newlib's private structures.
+
+The WarpOS `libpthread` target builds `libpthread.a` and `libamigawos.a`
+from [WarpOS_Ports](../SOURCES.md#ppc-warpos) and installs `pthread.h` and
+`semaphore.h`. It is part of `make all`. Compile POSIX thread and semaphore
+users with `-D_POSIX_THREADS` and link with `-lpthread`. Use `-lamigawos`
+for Amiga support functions. The build skips all binary libraries in the
+Aminet archive. Install any optional libraries required by `-woslibs`
+separately.
+
+The build downloads and checks the archives listed in `default-archives`.
+Local builds install the SDK into the prefix. See [packaging](package.md)
+for the PowerPC SDK installer and the `WITH_SDK=1` option.
+
 ## Beyond `make all`
 
 These parts are built only when named on the command line, after `all`:
 
 | target | builds and installs |
 |---|---|
-| `all-sdk` | every SDK described in [sdk/](../sdk/): headers, inlines and link libraries |
+| `all-sdk` | the selected target's SDKs, including headers, inlines and link libraries |
 | `sdk-<name>` | the SDK of `sdk/<name>.sdk`, e.g. `sdk-mui` |
 | `zlib`, `libpng`, `libfreetype2` | zlib, libpng and FreeType, for every multilib |
 | `vbcc`, `vlink` | the vbcc compiler and the vlink linker |
 | `flexcat` | FlexCat, which makes locale catalogs and their C sources (only for Linux and macOS), and its `.sd` templates in `$PREFIX/share/flexcat`: set `FLEXCAT_SDDIR` to it to name them without their path |
 
-`make all-dist` builds what the release packages have: `all` and all of
-these but `libfreetype2`.
+For m68k, `make all-dist` adds all of these except `libfreetype2`.
+On PowerPC it adds FlexCat, zlib and `all-sdk`. Each target uses the SDKs
+available for its platform. For example, `make sdk-ahi TARGET=ppc-morphos`
+uses the AHI files in the MorphOS SDK.
+
+| Target | SDKs included by `all-sdk` |
+|---|---|
+| `m68k-amigaos` | Classic [SDK descriptors](../sdk/) and SDL built from source for 68040 with hardware floating point and libnix |
+| `ppc-amigaos` | AHI, AmiSSL, CAMD, CyberGraphX, codesets, Filesysbox, guigfx, MiniGL, MUI and its classes, Picasso96, render, SDI, SDL, SDL2, Warp3D, xad |
+| `ppc-morphos` | AHI, CAMD, CyberGraphX, codesets, guigfx, MUI and its classes, OpenPCI, Poseidon, PowerSDL, render, ReqTools, SDI, xad |
+| `ppc-warpos` | AHI, CAMD, CyberGraphX, SDI, Warp3D, plus MUI and class headers, ReqTools prototypes and xad types |
+
+The WarpOS kit has no MUI call bindings. Its MUI headers provide types and
+class definitions. The MorphOS SDK provides native OpenSSL libraries.
+
+The Codesets bindings for AmigaOS 4 and MorphOS are generated from SFD.
+On AmigaOS 4 the same applies to AmiSSL and AmiSSLMaster. Render and
+GuiGFX use `fd2sfd` on their FD files and C declarations first.
 
 ## The toolchain that runs on AmigaOS
 
