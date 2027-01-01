@@ -1,0 +1,8 @@
+--- AmiSSL/Developer/sfd/amisslmaster_lib.sfd
++++ AmiSSL/Developer/sfd/amisslmaster_lib.sfd
+@@ -4,4 +4,5 @@
+ ==libname amisslmaster.library
+ ==include <exec/types.h>
++==include <utility/tagitem.h>
+ ==bias 30
+ LONG InitAmiSSLMaster(LONG APIVersion, LONG UsesOpenSSLStructs) (d0,d1)

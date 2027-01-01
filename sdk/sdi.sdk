@@ -2,6 +2,7 @@ Short: A set of C macro/defines to make amiga development easier.
 Version: 1.7
 Url: git://github.com/AmigaPorts/SDI
 
+Targets: m68k-amigaos ppc-amigaos ppc-morphos ppc-warpos
 SDI_compiler.h
 SDI_hook.h
 SDI_interrupt.h

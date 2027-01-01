@@ -1,0 +1,9 @@
+Short: PowerSDL for MorphOS
+Version: 16.1
+Url: https://aminet.net/dev/misc/powersdl_sdk.lha
+Sha256: 70e62c89b6feb4669c72aefd5a89690099171d26cdcf8dd60b946136c2cb8c6d
+
+Targets: ppc-morphos
+copy : powersdl_sdk/Developer/usr/local/include ppc-morphos/os-include
+copy : powersdl_sdk/Developer/usr/local/bin usr/bin
+copy : powersdl_sdk/powersdl_sdk.readme usr/share/doc/powersdl/powersdl_sdk.readme

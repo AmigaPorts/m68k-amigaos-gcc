@@ -22,6 +22,17 @@ $(eval SHELL = $(shell which bash 2>/dev/null) )
 
 HOST ?=
 TARGET ?= m68k-amigaos
+# The older GCC branches supported by CI predate the PowerPC ports.
+GCC_VER ?= 16.2
+PPC_TARGETS := $(if $(filter 16.2,$(GCC_VER)),ppc-amigaos ppc-morphos ppc-warpos)
+TARGETS := $(strip m68k-amigaos $(PPC_TARGETS))
+ifneq (1,$(words $(TARGET)))
+  $(error Choose one TARGET from: $(TARGETS))
+else ifeq (,$(filter $(TARGETS),$(TARGET)))
+  $(error Invalid TARGET '$(TARGET)'. Choose one of: $(TARGETS))
+endif
+export TARGET
+PPC_TARGET := $(filter $(PPC_TARGETS),$(TARGET))
 
 # Keep native builds identical to the original build.  HOST is only set when
 # building tools that will run on another system (for example MinGW or AmigaOS).
@@ -49,7 +60,7 @@ else
   HOST_CXX_FLAGS :=
 endif
 
-ifneq (,$(findstring amigaos,$(HOST)))
+ifeq ($(HOST),m68k-amigaos)
   HOST_CPU_FLAGS := -mcpu=68040 -mhard-float
   HOST_CRT_FLAGS := -mcrt=nix20
   # The AmigaOS libstdc++ supports the old string ABI reliably.  This affects
@@ -210,7 +221,7 @@ ifneq (,$(HOST))
   endif
   ifneq (,$(strip $(TARGET_EXEC_PREFIX_FOR_BUILD)))
     TARGET_EXEC_WRAPPER_DIR := $(BUILD_TOOLS)/target-exec
-    TARGET_EXEC_TOOL_NAMES := ar as ld ld.bfd nm objcopy objdump ranlib strip
+    TARGET_EXEC_TOOL_NAMES := ar as ld ld.bfd nm objcopy objdump ranlib size strip
     TARGET_EXEC_WRAPPERS := $(patsubst %,$(TARGET_EXEC_WRAPPER_DIR)/%,$(TARGET_EXEC_TOOL_NAMES))
     TARGET_GCC_INCLUDE_FOR_BUILD = $(shell $(TARGET_CC_FOR_BUILD) -print-file-name=include 2>/dev/null)
     TARGET_COMPILER_WRAPPER_DIR := $(BUILD_TOOLS)/target-compiler
@@ -315,12 +326,14 @@ $(TARGET_PREFIXED_EXEC_WRAPPERS): $(TARGET_COMPILER_WRAPPER_DIR)/$(TARGET)-%: $(
 endif
 PROJECTS := $(CURDIR)/projects
 DOWNLOAD := $(CURDIR)/download
-__BUILDDIR := $(shell mkdir -p $(BUILD))
+__BUILDDIR := $(if $(TARGET),$(shell mkdir -p $(BUILD)))
 
 # Don't build and install the texinfo documentation, which isn't very
 # useful for a cross toolchain, particularly one that lives in a container.
 export MAKEINFO = true
-MAKEOVERRIDES += MAKEINFO=$(MAKEINFO)
+# Modules such as vasm and FlexCat use TARGET for their output filename.
+# Keep it in the environment for recursive builds of this Makefile.
+MAKEOVERRIDES := $(filter-out TARGET=%,$(MAKEOVERRIDES)) MAKEINFO=$(MAKEINFO)
 
 # binutils, gcc and newlib record the prefix in their configured build
 # trees: building the same tree for another PREFIX installs into both
@@ -385,11 +398,11 @@ $(foreach a,$(archive_table),$(eval $(call archive_vars,$(subst |, ,$(a)))))
 # archive's .sha256 note and returns at once, and nothing downstream is remade.
 define archive_rules
 $(DOWNLOAD)/$($(1)_ARCHIVE): default-archives
-	$(CURDIR)/scripts/sdk-download --sha256 $($(1)_SHA256) $$@ $($(1)_URLS)
+	$(CURDIR)/scripts/sdk-download --sha256 $($(1)_SHA256) $$@ $(foreach url,$($(1)_URLS),'$(url)')
 endef
 $(foreach arch,$(archives),$(eval $(call archive_rules,$(arch))))
 
-NDK_ARC_NAME         := $(ndk_DIR)
+NDK_ARC_NAME         := $(if $(PPC_TARGET),$($(TARGET)_DIR),$(ndk_DIR))
 NDK_FOLDER_NAME      := NDK3.2
 NDK_FOLDER_NAME_H    := NDK3.2/Include_H
 NDK_FOLDER_NAME_I    := NDK3.2/Include_I
@@ -428,7 +441,8 @@ endif
 # gcc's thread model for C++ thread_local, std::thread, the static-local guards and libgcc's emutls:
 # - amigaos (default): lightweight threading model using AmigaDOS processes and the inline benaphore locks;
 # - no: the old single-task model, no longer tested.
-THREADS ?= amigaos
+THREAD_MODEL := $(if $(PPC_TARGET),$(patsubst ppc-%,%,$(TARGET)),amigaos)
+THREADS ?= $(THREAD_MODEL)
 
 # A configured gcc tree keeps its thread model: reconfiguring it doesn't
 # reach the target libraries already configured in it, so another THREADS
@@ -448,8 +462,8 @@ ifneq ($(NEWLIB_H),)
 endif
 
 ifeq ($(filter $(NO_PREFIX_GOALS),$(GOALS)),)
-  ifeq ($(filter no amigaos,$(THREADS)),)
-    $(error THREADS=$(THREADS): use amigaos or no)
+  ifeq ($(filter no $(THREAD_MODEL),$(THREADS)),)
+    $(error THREADS=$(THREADS): use $(THREAD_MODEL) or no)
   endif
 
   ifneq ($(GCC_THREADS),)
@@ -528,10 +542,12 @@ help:
 	echo
 	echo "make all                 build and install all"
 	echo "make all-dist            all, plus what the release packages add: sdks, vbcc, vlink, zlib, libpng, flexcat"
+	echo "make check-package       check installed tools, SDK headers and runtimes after all-dist"
 	echo "make min                 build only the compiler and its runtimes (no gdb, gprof, libnix4.library)"
 	echo "make m68k-amigaos-native build all and the sdks to run on AmigaOS, with this toolchain, into NATIVE_PREFIX"
 	echo "make m68k-amigaos-native-lha  package them as an .lha archive"
-	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libnix, ixemul, ixemul-full, libgcc, clib2, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
+	echo "make <target>            builds a target: binutils, gcc, gprof, fd2pragma, ira, flexcat, sfdc, vasm, vbcc, vlink, libgcc, libpthread, ndk, ndk13, zlib, libpng, libfreetype2"
+	echo "make <runtime>           newlib, libnix, ixemul, ixemul-full, clib2 or clib4, depending on TARGET (see doc/build.md)"
 	echo "make clean               remove the build folder"
 	echo "make clean-<target>      remove the target's build folder"
 	echo "make package             package the prefix folder for the destination host"
@@ -554,7 +570,8 @@ help:
 	echo "Parameters:"
 	echo "PREFIX=<path>            install directory; required once, the build tree remembers it"
 	echo "NATIVE_PREFIX=<path>     install directory of m68k-amigaos-native (default: output/amigaos/<PREFIX's name>)"
-	echo "THREADS=no|amigaos       gcc's thread model and newlib's locks (default: amigaos)"
+	echo "TARGET=<target>          $(TARGETS) (default: m68k-amigaos)"
+	echo "THREADS=no|$(THREAD_MODEL)       gcc's thread model (default: $(THREAD_MODEL))"
 	echo "ADDLANG=lang,lang...     configure additional language frontends"
 	echo "board=volamos/<flags>    the board of the gcc testsuites, e.g. board=volamos/-mcrt=newlib"
 	echo "SIM=<path>               the simulator of every check (default: the volamos in the prefix)"
@@ -570,13 +587,21 @@ else
 endif
 
 .PHONY: all
+ifneq (,$(PPC_TARGET))
+all: min fd2pragma sfdc $(if $(filter ppc-warpos,$(TARGET)),libpthread)
+else
 all: gcc binutils $(ALL_GDB) gprof fd2pragma ira sfdc vasm libnix ixemul libgcc clib2 libpthread ndk ndk13 libnix4.library
+endif
 	@echo "Creating .manifest..."
 	@$(MAKE) --no-print-directory manifest
 
 # Everything the release packages have; flexcat only for the native hosts.
 .PHONY: all-dist
+ifneq (,$(PPC_TARGET))
+all-dist: all all-sdk zlib $(if $(HOST),,flexcat)
+else
 all-dist: all all-sdk vbcc vlink zlib libpng $(if $(HOST),,flexcat)
+endif
 
 # The toolchain that runs on AmigaOS, built with this one in a build
 # directory of its own, and installed in NATIVE_PREFIX: by default the one
@@ -625,7 +650,11 @@ endif
 
 # the compiler and the runtimes it links by default: what the testsuites need
 .PHONY: min
+ifneq (,$(PPC_TARGET))
+min: binutils gcc ndk libgcc
+else
 min: binutils gcc libnix libgcc ixemul
+endif
 
 .PHONY: build-target-tools
 build-target-tools: $(TARGET_BUILD_TOOLS_PREREQ)
@@ -662,7 +691,7 @@ clean-libgcc:
 
 .PHONY: clean-binutils
 clean-binutils:
-	rm -rf $(BUILD)/binutils
+	rm -rf $(BUILD)/binutils $(BUILD_TOOLS)/m68k-gas
 
 .PHONY: clean-gprof
 clean-gprof:
@@ -716,6 +745,13 @@ clean-ixemul:
 clean-clib2:
 	rm -rf $(BUILD)/clib2
 
+ifeq ($(TARGET),ppc-amigaos)
+clean: clean-clib4
+.PHONY: clean-clib4
+clean-clib4:
+	rm -rf $(BUILD)/clib4
+endif
+
 .PHONY: clean-libpthread
 clean-libpthread:
 	rm -rf $(BUILD)/libpthread
@@ -735,30 +771,256 @@ else
   PACKAGE_PLATFORM ?= $(HOST)
 endif
 PACKAGE_FORMAT ?= tar.xz
-PACKAGE_BASENAME ?= m68k-amigaos-gcc-$(PACKAGE_VERSION)-$(PACKAGE_PLATFORM)
+PACKAGE_BASENAME ?= $(TARGET)-gcc-$(PACKAGE_VERSION)-$(PACKAGE_PLATFORM)
 PACKAGE_FILENAME ?= $(PACKAGE_BASENAME).$(PACKAGE_FORMAT)
 PACKAGE_LHA ?= lha
+PACKAGE_ROOT := $(dir $(abspath $(PREFIX)))
+PACKAGE_DIR := $(notdir $(abspath $(PREFIX)))
+WITH_SDK ?= 0
+ifneq (,$(PPC_TARGET))
+  SDK_INSTALLER := $(BUILD)/ndk-include/install-sdk.sh
+  ifneq ($(WITH_SDK),1)
+    PACKAGE_ROOT := $(BUILD)/package
+    PACKAGE_STAGE := $(PACKAGE_ROOT)/$(PACKAGE_DIR)
+  endif
+endif
 
 .PHONY: package package-lha
 package-lha: PACKAGE_FORMAT=lha
 package-lha: package
 
+ifeq ($(TARGET),ppc-warpos)
+# The driver links libgccwos.a. It must be this compiler's libgcc.
+.PHONY: check-warpos-libs
+package check-package: check-warpos-libs
+check-warpos-libs:
+	cmp "$$($(CHECK_CC) -print-libgcc-file-name)" "$(CHECK_PREFIX)/$(TARGET)/lib/libgccwos.a"
+endif
+
 package:
 	test -n "$(GCC_VERSION)" || { echo "GCC_VERSION is empty - run make update first"; exit 1; }
+ifdef PACKAGE_STAGE
+	# Omit files matching the base SDK, keeping the compiler, runtimes and
+	# separately installed add-ons even where they share an include directory.
+	test -x "$(SDK_INSTALLER)" && test -f "$(BUILD)/ndk-include_ndk" && test -d "$(BUILD)/ndk-include/$(TARGET)" || { echo "Run make ndk first"; exit 1; }
+	test -n "$(PACKAGE_DIR)" && test "$(abspath $(PREFIX))" != "$(abspath $(PACKAGE_STAGE))" || exit 1
+	rm -rf "$(PACKAGE_STAGE)"
+	mkdir -p "$(PACKAGE_STAGE)"
+	rsync -rcl --compare-dest="$(BUILD)/ndk-include/" "$(PREFIX)/" "$(PACKAGE_STAGE)/"
+	install -m 755 "$(SDK_INSTALLER)" "$(PACKAGE_STAGE)/install-sdk.sh"
+endif
 	$(L0)"package $(notdir $(PACKAGE_FILENAME))"$(L1) case "$(PACKAGE_FORMAT)" in \
 	  tar.xz) \
-	    XZ_OPT=-T0 tar -C "$(dir $(abspath $(PREFIX)))" -cJf "$(abspath $(PACKAGE_FILENAME))" "$(notdir $(abspath $(PREFIX)))"; \
+	    XZ_OPT=-T0 tar -C "$(PACKAGE_ROOT)" -cJf "$(abspath $(PACKAGE_FILENAME))" "$(PACKAGE_DIR)"; \
 	    ;; \
 	  lha) \
 	    command -v "$(PACKAGE_LHA)" >/dev/null || { echo "$(PACKAGE_LHA) is required for PACKAGE_FORMAT=lha"; exit 1; }; \
 	    rm -f "$(abspath $(PACKAGE_FILENAME))"; \
-	    cd "$(dir $(abspath $(PREFIX)))" && "$(PACKAGE_LHA)" aq "$(abspath $(PACKAGE_FILENAME))" "$(notdir $(abspath $(PREFIX)))"; \
+	    cd "$(PACKAGE_ROOT)" && "$(PACKAGE_LHA)" aq "$(abspath $(PACKAGE_FILENAME))" "$(PACKAGE_DIR)"; \
 	    ;; \
 	  *) \
 	    echo "unsupported PACKAGE_FORMAT=$(PACKAGE_FORMAT); use tar.xz or lha"; \
 	    exit 2; \
 	    ;; \
 	esac $(L2)
+
+# Run against the installed compiler, or the tree unpacked by CI.
+CHECK_PREFIX ?= $(PREFIX)
+CHECK_DIR := $(BUILD)/check-package
+CHECK_CC = "$(CHECK_PREFIX)/bin/$(TARGET)-gcc"
+CHECK_CXX = "$(CHECK_PREFIX)/bin/$(TARGET)-g++"
+
+.PHONY: check-link check-package
+check-link check-package: export PATH := $(CHECK_PREFIX)/bin:$(PATH)
+check-link:
+	mkdir -p "$(CHECK_DIR)"
+ifneq (,$(PPC_TARGET))
+	sysroot=$$($(CHECK_CC) -print-sysroot) && test -n "$$sysroot" && \
+	  [[ "$$(realpath "$$sysroot")/" == "$$(realpath "$(CHECK_PREFIX)")/"* ]]
+endif
+	@printf '%s\n' '#include <stdio.h>' \
+	  'int main(void) { return puts("Hello") < 0; }' | $(CHECK_CC) -O2 -x c -o "$(CHECK_DIR)/hello-c" -
+	@printf '%s\n' '#include <iostream>' \
+	  '#include <string>' \
+	  'static_assert(_GLIBCXX_RELEASE == __GNUC__, "C++ headers and compiler must match");' \
+	  '#if defined(__WARPOS__) && defined(__GTHREADS)' \
+	  '#include <mutex>' \
+	  'static_assert(alignof(__gthread_mutex_t) >= alignof(void *));' \
+	  '#endif' \
+	  'int main() { std::cout << std::string("Hello") << std::endl; }' | $(CHECK_CXX) -std=c++17 -O2 -x c++ -Wl,-Map,"$(CHECK_DIR)/cxx.map" -o "$(CHECK_DIR)/hello-cxx" -
+	# Check that the SDK did not shadow this compiler's libstdc++.
+	grep -Fq "/lib/gcc/$(TARGET)/$$($(CHECK_CXX) -dumpversion)/libstdc++.a(" "$(CHECK_DIR)/cxx.map"
+	@printf '%s\n' '#include <expected>' \
+	  '#include <span>' \
+	  '#ifdef __WARPOS__' \
+	  '#include <filesystem>' \
+	  '#include <format>' \
+	  '#endif' \
+	  'int main() {' \
+	  '  int data[] = {1, 2, 3};' \
+	  '  std::expected<int, int> value{std::span(data).back()};' \
+	  '#ifdef __WARPOS__' \
+	  '  return !std::filesystem::exists(std::format("RAM:{}", value.value()));' \
+	  '#else' \
+	  '  return value.value() != 3;' \
+	  '#endif' \
+	  '}' | $(CHECK_CXX) -std=c++23 -O2 -x c++ -o "$(CHECK_DIR)/hello-cxx23" -
+	@printf '%s\n' '#include <objc/Object.h>' \
+	  '#include <objc/runtime.h>' \
+	  '@interface Hello : Object @end' \
+	  '@implementation Hello @end' \
+	  'int main(void) { return objc_getClass("Hello") == Nil; }' > "$(CHECK_DIR)/hello.m"
+	$(CHECK_CC) -O2 "$(CHECK_DIR)/hello.m" -lobjc -o "$(CHECK_DIR)/hello-objc"
+ifeq ($(TARGET),ppc-morphos)
+	$(CHECK_CC) -mclib=newlib -O2 "$(CHECK_DIR)/hello.m" -lobjc -o "$(CHECK_DIR)/hello-objc-newlib"
+	@printf '%s\n' '#include <cstdlib>' \
+	  '#include <iostream>' \
+	  '#include <newlib.h>' \
+	  '#include <string>' \
+	  'static thread_local std::string number("42");' \
+	  'int main() { std::cout << std::atoi(number.c_str()) << std::endl; }' > "$(CHECK_DIR)/newlib.cc"
+	set -e; for model in '' -mbaserel32 -mresident32; do \
+	  dir=$$($(CHECK_CC) -mclib=newlib $$model -print-multi-directory); \
+	  case "$$model" in '') test "$$dir" = newlib ;; *) test "$$dir" = libb32/newlib ;; esac; \
+	  $(CHECK_CXX) -mclib=newlib $$model -std=c++17 -O2 -Wl,-Map,"$(CHECK_DIR)/newlib.map" \
+	    "$(CHECK_DIR)/newlib.cc" -o "$(CHECK_DIR)/hello-newlib$$model"; \
+	  grep -Fq "/lib/$$dir/libc.a(" "$(CHECK_DIR)/newlib.map"; \
+	  grep -Fq "/lib/gcc/$(TARGET)/$$($(CHECK_CXX) -dumpversion)/$$dir/libstdc++.a(" "$(CHECK_DIR)/newlib.map"; \
+	done
+	@printf '%s\n' '#include <string>' \
+	  'int main() { try { throw std::string("Hello"); } catch (const std::string &s) { return s.empty(); } }' | $(CHECK_CXX) -noixemul -mbaserel32 -O2 -x c++ -o "$(CHECK_DIR)/hello-libnix" -
+endif
+	file "$(CHECK_DIR)"/hello-{c,cxx,objc}
+
+PACKAGE_CRT_m68k-amigaos := -mcrt=newlib -mcrt=nix20 -mcrt=nix13 -mcrt=library -mcrt=ixemul -mcrt=clib2
+PACKAGE_CRT_ppc-amigaos := -mcrt=newlib -mcrt=clib2 -mcrt=clib2-ts -mcrt=clib4
+PACKAGE_CRT_ppc-morphos := -mclib=ixemul -mclib=libnix -mclib=newlib
+PACKAGE_CRT_ppc-warpos := -mclib=newlib
+
+check-package: check-link
+	set -e; for tool in fd2pragma fd2sfd flexcat sfdc; do test -x "$(CHECK_PREFIX)/bin/$$tool"; done
+	@printf '%s\n' '#include <exec/types.h>' \
+	  '#include <SDI_compiler.h>' \
+	  '#include <libraries/mui.h>' \
+	  '#include <mui/NList_mcc.h>' \
+	  '#if defined(__amigaos4__) || defined(__MORPHOS__)' \
+	  '#include <proto/codesets.h>' \
+	  '#endif' \
+	  '#ifdef __amigaos4__' \
+	  '#include <stddef.h>' \
+	  '#include <proto/amissl.h>' \
+	  '#include <proto/amisslmaster.h>' \
+	  '#include <proto/guigfx.h>' \
+	  '#include <proto/render.h>' \
+	  '_Static_assert(offsetof(struct CodesetsIFace, CodesetsConvertUTF32toUTF16)' \
+	  '               == sizeof(struct InterfaceData) + 5 * sizeof(void *),' \
+	  '               "Missing reserved Codesets interface slot");' \
+	  '#endif' | $(CHECK_CC) -x c -fsyntax-only -
+	@printf '%s\n' '#include <math.h>' \
+	  '#include <stdio.h>' \
+	  '#include <stdlib.h>' \
+	  'int main(int argc, char **argv) {' \
+	  '  double value = strtod(argc > 1 ? argv[1] : "4", NULL);' \
+	  '  return printf("%g\n", sqrt(value)) < 0;' \
+	  '}' > "$(CHECK_DIR)/runtime.c"
+	set -e; for crt in $(PACKAGE_CRT_$(TARGET)); do \
+	  $(CHECK_CC) $$crt $(if $(filter ppc-amigaos,$(TARGET)),-athread=native) -O2 -fno-builtin \
+	    "$(CHECK_DIR)/runtime.c" -lm -o "$(CHECK_DIR)/hello$$crt"; \
+	done
+	@printf '%s\n' '#include <zlib.h>' 'int main(void) { return !zlibVersion(); }' | \
+	  $(CHECK_CC) -x c - -lz -o "$(CHECK_DIR)/hello-zlib"
+ifneq ($(TARGET),ppc-warpos)
+	@printf '%s\n' '#include <SDL/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
+	  $(CHECK_CC) $(if $(filter m68k-amigaos,$(TARGET)),-m68040 -mhard-float -mcrt=nix20 -I"$(CHECK_PREFIX)/usr/include" -L"$(CHECK_PREFIX)/usr/lib") \
+	    -x c - -lSDL -o "$(CHECK_DIR)/hello-sdl"
+endif
+ifeq ($(TARGET),ppc-morphos)
+	# Force one stub from each add-on into the link. A resident link can
+	# succeed with the flat archive, so check the selected multilib too.
+	@set -e; for crt in ixemul libnix newlib; do for model in '' -mresident32; do \
+	  dir=$$($(CHECK_CC) -mclib=$$crt $$model -print-multi-directory); \
+	  printf '%s\n' '#include <SDL/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
+	    $(CHECK_CC) -mclib=$$crt $$model -x c - -Wl,-Map,"$(CHECK_DIR)/sdl.map" \
+	      -Wl,-u,pixelColor,-u,IMG_Load,-u,Mix_OpenAudio,-u,SDLNet_Init,-u,Sound_Init,-u,TTF_Init,-u,SMPEG_play \
+	      $(addprefix -l,$(POWERSDL_ADDONS)) -lSDL -o "$(CHECK_DIR)/hello-sdl-$$crt$$model"; \
+	  if test -n "$$model"; then for name in SDL $(POWERSDL_ADDONS); do \
+	    grep -Fq "/lib/$$dir/lib$$name.a(" "$(CHECK_DIR)/sdl.map"; \
+	  done; fi; \
+	done; done
+endif
+ifeq ($(TARGET),ppc-amigaos)
+	@printf '%s\n' '#include <SDL2/SDL.h>' 'int main(int argc, char **argv) { return SDL_Init(0); }' | \
+	  $(CHECK_CC) -x c - -lSDL2 -o "$(CHECK_DIR)/hello-sdl2"
+	@printf '%s\n' '#include <GL/gl.h>' 'int main(void) { glClear(GL_COLOR_BUFFER_BIT); return 0; }' | \
+	  $(CHECK_CC) -x c - -lGL -o "$(CHECK_DIR)/hello-minigl"
+endif
+ifeq ($(TARGET),ppc-warpos)
+	# The SDK and Newlib must agree on timeval in either include order.
+	@set -e; for first in devices/timer.h sys/time.h; do \
+	  printf '%s\n' '#include <devices/timer.h>' '#include <sys/time.h>' \
+	    'static_assert(sizeof(struct timeval) == 8);' \
+	    'struct timeval t = { -1, 0 };' \
+	    'time_t *seconds = &t.tv_secs;' 'suseconds_t *micros = &t.tv_micro;' | \
+	    $(CHECK_CXX) -std=c++17 -include "$$first" -fsyntax-only -x c++ -; \
+	done
+	# WarpOS has a private tag between TASKATTR_BAT and TASKATTR_NICE.
+	@printf '%s\n' '#include <powerpc/powerpc.h>' '#include <powerpc/tasksPPC.h>' \
+	  '_Static_assert(TASKATTR_NICE == TASKATTR_BAT + 2, "TASKATTR_NICE");' \
+	  '_Static_assert(TASKATTR_INHERITR2 == TASKATTR_TAGS + 19, "TASKATTR_INHERITR2");' \
+	  '_Static_assert(TASKATTR_ATOMIC == TASKATTR_TAGS + 20, "TASKATTR_ATOMIC");' \
+	  '_Static_assert(TASKATTR_NOTIFYMSG == TASKATTR_NICE + 3, "TASKATTR_NOTIFYMSG");' \
+	  '_Static_assert(FPF_DISABLEALL == 0x3e0, "FPF_DISABLEALL");' \
+	  '_Static_assert(FPF_ENABLEALL == 0x1f, "FPF_ENABLEALL");' | \
+	  $(CHECK_CC) -fsyntax-only -x c -
+	# Both explicit and CPU-implied soft float would call the wrong runtime ABI.
+	@set -e; for flag in -msoft-float -mcpu=405; do \
+	  if LC_ALL=C $(CHECK_CC) $$flag -fsyntax-only "$(CHECK_DIR)/runtime.c" 2>"$(CHECK_DIR)/float.log"; then \
+	    echo "WarpOS unexpectedly accepted $$flag" >&2; exit 1; \
+	  fi; \
+	  grep -F 'WarpOS requires the hardware floating-point ABI' "$(CHECK_DIR)/float.log" || \
+	    { cat "$(CHECK_DIR)/float.log" >&2; exit 1; }; \
+	done
+	$(CHECK_CC) -mhard-float -O2 -fno-builtin "$(CHECK_DIR)/runtime.c" -lm -o "$(CHECK_DIR)/hello-hard-float"
+	# Hunk load-time relocations cannot represent half an address.
+	set -e; for archive in "$(CHECK_PREFIX)/$(TARGET)/lib/"{startupwos.o,libgccwos.a} \
+	  "$(CHECK_PREFIX)/$(TARGET)/newlib/lib/"{libcwos.a,libglosswos.a,libm.a,libpthread.a,libamigawos.a} \
+	  "$$($(CHECK_CXX) -print-file-name=libstdc++.a)" "$$($(CHECK_CXX) -print-file-name=libsupc++.a)"; do \
+	  relocs="$(CHECK_DIR)/$${archive##*/}.relocs"; \
+	  $(TARGET)-readelf -r "$$archive" > "$$relocs"; \
+	  grep -q R_PPC_ADDR32 "$$relocs"; \
+	  if grep -E 'R_PPC_(ADDR|REL)16_(HA|LO)' "$$relocs"; then \
+	    echo "Non-relocatable objects in $$archive" >&2; exit 1; \
+	  fi; \
+	done
+	$(TARGET)-nm "$(CHECK_PREFIX)/$(TARGET)/lib/wosstart68k.o" | awk '\
+	  $$1 == "U" && $$2 == "_LinkerDB" { db++ } \
+	  $$1 == "U" && $$2 == "_start" { start++ } \
+	  END { exit !(NR == 2 && db && start) }'
+	@printf '%s\n' '#include <semaphore.h>' \
+	  '#include <threads.h>' \
+	  '#include <newlib.h>' \
+	  '#include <regex.h>' \
+	  '#include <time.h>' \
+	  '#include <clib/alib_protos.h>' \
+	  '_Static_assert(__NEWLIB__ >= 4, "Old WarpOS SDK headers");' \
+	  'int main(void) {' \
+	  '  sem_t s;' \
+	  '  regex_t re;' \
+	  '  if (regcomp(&re, "[a-z]+", REG_EXTENDED)) return 1;' \
+	  '  regfree(&re);' \
+	  '  tzset();' \
+	  '  thrd_yield();' \
+	  '  return sem_init(&s, 0, 1) || sem_wait(&s) || sem_post(&s)' \
+	  '    || sem_destroy(&s) || !FastRand(1);' \
+	  '}' | $(CHECK_CC) -O2 -D_POSIX_THREADS -x c -o "$(CHECK_DIR)/hello-warpos" - -lpthread -lamigawos
+	# A broken constructor list can link successfully and crash before main.
+	@if test -n "$(VOLAMOS_HOST)$(SIM)"; then \
+	  set -e; for prog in hello-c hello-cxx hello-warpos; do \
+	    echo "Running $$prog under Volamos"; \
+	    "$(SIM_BIN)" --cpu 68040 --ppc=warpos --timeout 30 "$(CHECK_DIR)/$$prog"; \
+	  done; \
+	fi
+endif
 
 # =================================================
 # update all projects
@@ -771,7 +1033,16 @@ repos-current:
 	scripts/repos current
 
 .PHONY: update
-update: repos-current update-gcc update-binutils update-lha update-fd2pragma update-ira update-flexcat update-sfdc update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libpthread update-ndk update-newlib update-netinclude
+update: repos-current update-gcc update-binutils update-lha update-fd2pragma update-flexcat update-sfdc update-ndk
+ifeq ($(TARGET),ppc-amigaos)
+update: update-clib2 update-clib4
+else ifeq ($(TARGET),ppc-warpos)
+update: update-libpthread update-newlib
+else ifeq ($(TARGET),ppc-morphos)
+update: update-newlib
+else ifeq ($(TARGET),m68k-amigaos)
+update: update-ira update-vasm update-vbcc update-vlink update-libnix update-ixemul update-clib2 update-libc-test update-libpthread update-newlib update-netinclude
+endif
 
 # Each pulls a module checkout forward; see scripts/update-module.
 .PHONY: update-gcc
@@ -814,6 +1085,7 @@ update-vbcc: $(PROJECTS)/vbcc/Makefile
 update-vlink: $(PROJECTS)/vlink/Makefile
 	@scripts/update-module $(PROJECTS)/vlink
 
+ifeq ($(TARGET),m68k-amigaos)
 .PHONY: update-libnix
 update-libnix: $(PROJECTS)/libnix/Makefile.m68k-amigaos
 	@scripts/update-module $(PROJECTS)/libnix
@@ -821,25 +1093,40 @@ update-libnix: $(PROJECTS)/libnix/Makefile.m68k-amigaos
 .PHONY: update-ixemul
 update-ixemul: $(PROJECTS)/ixemul/configure
 	scripts/update-module $(PROJECTS)/ixemul
+endif
 
+ifneq (,$(filter m68k-amigaos ppc-morphos ppc-warpos,$(TARGET)))
+.PHONY: update-newlib
+update-newlib: $(PROJECTS)/newlib-cygwin/newlib/configure
+	@scripts/update-module $(PROJECTS)/newlib-cygwin
+endif
+
+ifneq (,$(filter m68k-amigaos ppc-amigaos,$(TARGET)))
 .PHONY: update-clib2
 update-clib2: $(PROJECTS)/clib2/LICENSE
 	@scripts/update-module $(PROJECTS)/clib2
+endif
+
+ifeq ($(TARGET),ppc-amigaos)
+.PHONY: update-clib4
+update-clib4: $(DOWNLOAD)/$(os4-clib4_ARCHIVE)
+endif
 
 .PHONY: update-libc-test
 update-libc-test: $(PROJECTS)/libc-test/Makefile
 	scripts/update-module $(PROJECTS)/libc-test
 
+ifeq ($(TARGET),ppc-warpos)
+.PHONY: update-libpthread
+update-libpthread: $(DOWNLOAD)/$(warpos-ports_ARCHIVE)
+else ifeq ($(TARGET),m68k-amigaos)
 .PHONY: update-libpthread
 update-libpthread: $(PROJECTS)/aros-stuff/pthreads/Makefile
 	@scripts/update-module $(PROJECTS)/aros-stuff
+endif
 
 .PHONY: update-ndk
 update-ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha
-
-.PHONY: update-newlib
-update-newlib: $(PROJECTS)/newlib-cygwin/newlib/configure
-	@scripts/update-module $(PROJECTS)/newlib-cygwin
 
 .PHONY: update-netinclude
 update-netinclude: $(PROJECTS)/amiga-netinclude/README.md
@@ -907,7 +1194,12 @@ CONFIG_BINUTILS = --prefix=$(PREFIX) --target=$(TARGET) $(HOST_CONFIGURE) $(CONF
 # Also read, convert and link m68k ELF objects.  Not on the AmigaOS host,
 # where bfd's ELF code does not build: elf-sframe.c assumes uint32_t is
 # unsigned int, but there it is unsigned long.
-ifeq (,$(findstring amigaos,$(HOST)))
+ifneq (,$(PPC_TARGET))
+  CONFIG_BINUTILS += --disable-gdb --disable-sim --disable-plugins
+  ifeq ($(TARGET),ppc-morphos)
+    CONFIG_BINUTILS += --disable-initfini-array
+  endif
+else ifeq (,$(findstring amigaos,$(HOST)))
   CONFIG_BINUTILS += --enable-targets=m68k-elf
 endif
 
@@ -916,12 +1208,12 @@ endif
 # static libstdc++, so it must be turned off explicitly.
 CONFIG_BINUTILS += --without-python --without-guile --with-static-standard-libraries --disable-source-highlight
 
-ifneq (,$(findstring mingw,$(HOST)))
-  CONFIG_BINUTILS += --enable-plugins
-endif
-
-ifneq (,$(findstring amigaos,$(HOST)))
-  CONFIG_BINUTILS += --disable-gdb --disable-plugins
+ifeq (,$(PPC_TARGET))
+  ifneq (,$(findstring mingw,$(HOST)))
+    CONFIG_BINUTILS += --enable-plugins
+  else ifeq ($(HOST),m68k-amigaos)
+    CONFIG_BINUTILS += --disable-gdb --disable-plugins
+  endif
 endif
 
 ifneq (,$(HOST))
@@ -987,15 +1279,38 @@ $(BUILD)/binutils/gprof/Makefile: $(PROJECTS)/binutils/configure $(BUILD)/binuti
 # gcc
 
 GCC_LANGUAGES := c,c++
-# The toolchain that runs on AmigaOS has no Objective-C: its cc1obj is 30 MB.
-ifneq ($(HOST),$(TARGET))
+# The classic AmigaOS hosted toolchain omits the 30 MB cc1obj.
+ifneq ($(HOST),m68k-amigaos)
   GCC_LANGUAGES := $(GCC_LANGUAGES),objc
 endif
 ifneq (,$(ADDLANG))
   GCC_LANGUAGES := $(GCC_LANGUAGES),$(ADDLANG)
 endif
+# The OS4 driver links libgcc_eh.a, built alongside libgcc.so.
 CONFIG_GCC = --prefix=$(PREFIX) --target=$(TARGET) $(HOST_CONFIGURE) $(CONFIG_VERSION) --enable-languages=$(GCC_LANGUAGES) --enable-version-specific-runtime-libs --disable-libssp --disable-nls --without-zstd  \
-	--disable-shared --enable-threads=$(THREADS)
+	$(if $(filter ppc-amigaos,$(TARGET)),,--disable-shared) --enable-threads=$(THREADS)
+ifneq (,$(PPC_TARGET))
+  PPC_GCC_CONFIG := --disable-bootstrap --disable-fixincludes --disable-libstdcxx-pch \
+	--disable-libquadmath --disable-libgomp --disable-libsanitizer --with-plugin-ld=no
+  # GCC needs a path below the prefix to relocate its sysroot with the driver.
+  ifneq (,$(filter ppc-amigaos ppc-warpos,$(TARGET)))
+    PPC_GCC_CONFIG += --with-sysroot=$(PREFIX)/. --with-build-sysroot=$(PREFIX)
+  endif
+  ifeq ($(TARGET),ppc-amigaos)
+    PPC_GCC_CONFIG += --with-dwarf2 --disable-tls --enable-lto --disable-c++tools
+    # Native AmigaOS thread objects cannot be passed to clib4's pthread functions.
+    export glibcxx_cv_PTHREAD_COND_CLOCKWAIT := no
+    GCC_TARGET_PREREQ += $(BUILD)/clib2/_done $(BUILD)/clib4/_done
+  else ifeq ($(TARGET),ppc-morphos)
+    GCC_TARGET_PREREQ += $(BUILD)/newlib/_done
+    PPC_GCC_CONFIG += --with-sysroot=$(PREFIX)/$(TARGET) --with-build-sysroot=$(PREFIX)/$(TARGET) \
+      --disable-sjlj-exceptions --enable-multilib
+  else ifeq ($(TARGET),ppc-warpos)
+    PPC_GCC_CONFIG += --disable-multilib --disable-initfini-array
+  endif
+  CONFIG_GCC += $(PPC_GCC_CONFIG)
+  GCC_PREREQUISITE_SOURCES += $(BUILD)/ndk-include_ndk
+else
 # m68k has no __float128, so libquadmath's configure decides to build
 # nothing; skip its 14 multilib configure runs.
 CONFIG_GCC += --disable-libquadmath
@@ -1004,6 +1319,7 @@ CONFIG_GCC += --disable-libquadmath
 CONFIG_GCC += --disable-wchar_t
 # libstdc++: no experimental filesystem TS, and only the "C" locale.
 CONFIG_GCC += --disable-libstdcxx-filesystem-ts --enable-clocale=newlib
+endif
 CONFIG_GCC += --with-gcc-major-version-only
 # How much gcc checks itself for bugs, which it reports as internal compiler
 # errors.  More checks make it slower, but don't change the code it generates.
@@ -1016,8 +1332,10 @@ CONFIG_GCC += --with-gcc-major-version-only
 GCC_CHECKING ?= $(or $(patsubst --enable-checking=%,%,$(filter --enable-checking=%,$(file <$(BUILD)/gcc.configure))),release)
 CONFIG_GCC += --enable-checking=$(GCC_CHECKING)
 
+ifeq (,$(PPC_TARGET))
 ifneq ($(HOST),$(TARGET))
   CONFIG_GCC += --with-headers=$(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/
+endif
 endif
 
 ifneq (,$(findstring mingw,$(HOST)))
@@ -1035,7 +1353,7 @@ ifeq (,$(HOST))
 else
   CONFIG_GCC += --disable-werror
 endif
-ifneq (,$(findstring amigaos,$(HOST)))
+ifeq ($(HOST),m68k-amigaos)
 # AmigaOS cannot load shared objects: skip libcc1 (gdb's compile plugin).
 # GCC leaves out lto-plugin by itself and keeps lto1/lto-wrapper, so -flto
 # still works.  Host programs are static anyway; don't add
@@ -1118,6 +1436,11 @@ ifneq (,$(HOST))
   endif
 endif
 
+ifeq ($(TARGET),ppc-amigaos)
+  # The default is newlib. These clib2 and clib4 builds have no SPE startup files.
+  GCC_BUILD_MAKE_FLAGS += MULTILIB_REQUIRED="mcrt=clib2 mcrt=clib4 mcrt=clib2/msoft-float"
+endif
+
 # The directories with the compiler's sources and headers.  gcc/ginclude has
 # <stddef.h> and the other headers that gcc installs.
 GCC_SUBDIRS := \
@@ -1146,6 +1469,9 @@ GCC_SUBDIRS := \
 	libdecnumber \
 	libiberty \
 	lto-plugin
+ifneq (,$(PPC_TARGET))
+  GCC_SUBDIRS += gcc/common/config/rs6000 gcc/config/rs6000
+endif
 GCC_SOURCES := $(shell find 2>/dev/null $(addprefix $(PROJECTS)/gcc/,$(GCC_SUBDIRS)) -maxdepth 1 -type f)
 
 .PHONY: gcc
@@ -1177,7 +1503,7 @@ ifneq (,$(strip $(TARGET_BUILD_TOOLS_PREREQ)))
   TARGET_BUILD_BINUTILS_CONFIG := --prefix=$(TARGET_BUILD_TOOLS_PREFIX) \
       --build=$(TARGET_BUILD_MACHINE) --host=$(TARGET_BUILD_MACHINE) \
       --target=$(TARGET) --disable-werror --disable-nls --without-msgpack \
-      --disable-gdb --disable-gdbserver --enable-plugins
+      --disable-gdb --disable-gdbserver $(if $(PPC_TARGET),--disable-plugins,--enable-plugins)
   # This gcc builds no target libraries, so it must not link libatomic:
   # the target libraries' configure link tests use it before there is one
   TARGET_BUILD_GCC_CONFIG := --prefix=$(TARGET_BUILD_TOOLS_PREFIX) \
@@ -1187,9 +1513,15 @@ ifneq (,$(strip $(TARGET_BUILD_TOOLS_PREREQ)))
       --disable-bootstrap --disable-libssp --disable-nls --without-zstd \
       --disable-shared --disable-werror --enable-threads=$(THREADS) \
       --disable-libatomic \
-      --with-headers=$(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/ \
       --with-build-time-tools=$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/bin \
       --with-gmp=/usr --with-mpfr=/usr --with-mpc=/usr
+  ifneq (,$(PPC_TARGET))
+    TARGET_BUILD_GCC_CONFIG += $(filter-out --disable-bootstrap --enable-lto,$(PPC_GCC_CONFIG))
+    TARGET_BUILD_HEADERS := $(BUILD)/ndk-include_ndk
+  else
+    TARGET_BUILD_GCC_CONFIG += --with-headers=$(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/
+    TARGET_BUILD_HEADERS := $(PROJECTS)/newlib-cygwin/newlib/configure
+  endif
 
   $(TARGET_BUILD_TOOLS_PREREQ): $(TARGET_BUILD_TOOLS_BUILD)/gcc/_done
 	touch $@
@@ -1206,15 +1538,17 @@ ifneq (,$(strip $(TARGET_BUILD_TOOLS_PREREQ)))
   $(TARGET_BUILD_TOOLS_BUILD)/gcc/_done: $(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
 	$(L0)"make build-to-target gcc"$(L1) $(TARGET_BUILD_TOOLS_ENV) $(MAKE) -C $(TARGET_BUILD_TOOLS_BUILD)/gcc all-gcc $(L2)
 	$(L0)"install build-to-target gcc"$(L1) $(TARGET_BUILD_TOOLS_ENV) $(MAKE) -C $(TARGET_BUILD_TOOLS_BUILD)/gcc install-gcc $(L2)
+ifeq (,$(PPC_TARGET))
 	if [ -d "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/sys-include" ] && [ ! -L "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/sys-include" ]; then \
 		mv "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/sys-include" "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/bootstrap-sys-include"; \
 	fi
 	for dir in include sys-include ndk-include ndk13-include libnix ixemul clib2; do \
 		ln -sfn "$(PREFIX)/$(TARGET)/$$dir" "$(TARGET_BUILD_TOOLS_PREFIX)/$(TARGET)/$$dir"; \
 	done
+endif
 	touch $@
 
-  $(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile: $(BUILD)/build-tools-gcc.configure $(PROJECTS)/gcc/configure $(PROJECTS)/newlib-cygwin/newlib/configure $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
+  $(TARGET_BUILD_TOOLS_BUILD)/gcc/Makefile: $(BUILD)/build-tools-gcc.configure $(PROJECTS)/gcc/configure $(TARGET_BUILD_HEADERS) $(TARGET_BUILD_TOOLS_BUILD)/binutils/_done
 	mkdir -p $(@D)
 	$(L0)"configure build-to-target gcc"$(L1) cd $(@D) && $(TARGET_BUILD_GCC_CONFIGURE) $(L2)
 endif
@@ -1223,14 +1557,12 @@ endif
 # files in $(BUILD), each rewritten only when its arguments change. The configure rules depend on
 # these files rather than on this Makefile, so that editing the rest of the Makefile does not
 # configure and build gcc and every library again.
-ifeq (,$(wildcard $(BUILD)/))
-  $(shell mkdir -p $(BUILD))
-endif
-
+ifneq (,$(TARGET))
 GCC_CONFIGURE = $(E) $(GCC_HOST_TOOLS) $(GCC_HOST_CONFIGURE_ENV) $(GCC_TARGET_CONFIGURE_ENV) $(PROJECTS)/gcc/configure $(CONFIG_GCC)
 GCC_CONFIGURE_RECORD = $(subst $(CONFIG_VERSION),,$(GCC_CONFIGURE))
 ifneq ($(file <$(BUILD)/gcc.configure),$(GCC_CONFIGURE_RECORD))
   $(file >$(BUILD)/gcc.configure,$(GCC_CONFIGURE_RECORD))
+endif
 endif
 
 ifneq (,$(strip $(TARGET_BUILD_TOOLS_PREREQ)))
@@ -1517,6 +1849,37 @@ $(BUILD)/vbcc_target_m68k-amigaos/_unpacked: $(DOWNLOAD)/vbcc_target_m68k-amigao
 # NDK - no git
 # =================================================
 
+ifneq (,$(PPC_TARGET))
+# Each PPC SDK supplies its own system headers and C libraries.
+# Only install the target files, leaving the tools in bin/ to our builds.
+ifeq ($(TARGET),ppc-morphos)
+  SDK_RUNTIMES := ixemul libnix
+else ifeq ($(TARGET),ppc-amigaos)
+  SDK_RUNTIMES := newlib
+endif
+ifneq (,$(SDK_RUNTIMES))
+.PHONY: $(SDK_RUNTIMES) $(addprefix update-,$(SDK_RUNTIMES))
+$(SDK_RUNTIMES): ndk
+$(addprefix update-,$(SDK_RUNTIMES)): update-ndk
+endif
+
+.PHONY: ndk
+ndk: $(BUILD)/ndk-include_ndk
+
+$(BUILD)/ndk-include_ndk: $(DOWNLOAD)/$(NDK_ARC_NAME).lha scripts/install-ppc-sdk default-archives | $(PREFIX_STAMP) $(LHA_PREREQ)
+	mkdir -p $(BUILD)/ndk-include $(PREFIX)/$(TARGET)
+	# Keep a clean copy of the publisher's files for packaging. Use the same
+	# extraction rules in the build and in the standalone installer.
+	awk '\
+	  /^@SDK@$$/ {print "$(TARGET) $($(TARGET)_ARCHIVE) $($(TARGET)_SHA256) $(firstword $($(TARGET)_URLS))"; next} \
+	  {print}' scripts/install-ppc-sdk > $(SDK_INSTALLER)
+	chmod +x $(SDK_INSTALLER)
+	rm -rf $(BUILD)/ndk-include/$(TARGET)
+	$(L0)"unpack $(TARGET) sdk"$(L1) LHA_FOR_BUILD="$(LHA_FOR_BUILD)" \
+	  $(SDK_INSTALLER) --accept-license "$<" && \
+	  rsync -a --no-group $(BUILD)/ndk-include/$(TARGET)/ $(PREFIX)/$(TARGET)/ $(L2)
+	echo "done" >$@
+else
 NDK_INCLUDE = $(shell find 2>/dev/null $(PROJECTS)/$(NDK_FOLDER_NAME_H) -type f)
 NDK_INCLUDE_SFD = $(shell find 2>/dev/null $(PROJECTS)/$(NDK_FOLDER_NAME_SFD) -type f -name '*.sfd')
 NDK_INCLUDE_INLINE = $(patsubst $(PROJECTS)/$(NDK_FOLDER_NAME_SFD)/%_lib.sfd,$(PREFIX)/$(TARGET)/ndk-include/inline/%.h,$(NDK_INCLUDE_SFD))
@@ -1666,6 +2029,7 @@ $(BUILD)/ndk-include_ndk13: $(BUILD)/ndk-include_ndk $(BUILD)/sfdc/_done
 	LC_CTYPE=C sed -i.bak -E 's/([a-zA-Z0-9 _]*)([[:blank:]]+|\*)([a-zA-Z0-9_]+)\(/\1\2 __stdargs \3(/g' $$i; \
 	rm $$i.bak; done $(L2)
 	@echo "done" >$@
+endif
 
 # =================================================
 # netinclude
@@ -1688,6 +2052,7 @@ $(PROJECTS)/amiga-netinclude/README.md:
 # libnix
 # =================================================
 
+ifeq ($(TARGET),m68k-amigaos)
 # IXPATHS: libnix's file functions (open, stat, chdir, mkdir, rename, ...) translate Unix paths,
 # such as /Work/src or ../include, into AmigaDOS ones only when it is defined.
 # The AmigaOS-hosted gcc and binutils pass POSIX paths around and DON'T WORK WITHOUT IT.
@@ -1717,6 +2082,7 @@ $(BUILD)/libnix/_done: $(BUILD)/newlib/_done $(BUILD)/ndk-include_ndk $(BUILD)/n
 
 $(PROJECTS)/libnix/Makefile.m68k-amigaos:
 	scripts/repos clone libnix 4
+endif
 
 # =================================================
 # gcc libs
@@ -1727,6 +2093,37 @@ LIBGCCS := $(patsubst %,$(PREFIX)/lib/gcc/$(TARGET)/$(GCC_DIR_VERSION)/%,$(LIBGC
 .PHONY: libgcc
 libgcc: $(BUILD)/gcc/_libgcc_done
 
+ifneq (,$(PPC_TARGET))
+ifeq ($(TARGET),ppc-warpos)
+  GCC_TARGET_LIBS := libstdc++-v3 libobjc
+  # Both install targets otherwise reinstall and reindex the bootstrap archive.
+  GCC_TARGET_INSTALL_FLAGS := -o install-target-libgcc
+  # GCC does not configure libatomic for WarpOS.
+  GCC_TARGET_PREREQ += $(BUILD)/newlib/_done
+  GCC_TARGET_PREREQ += $(wildcard $(PROJECTS)/gcc/libgcc/config/rs6000/gthr-warpos.[ch] $(PROJECTS)/gcc/libgcc/config/rs6000/tramp.S)
+else
+  GCC_TARGET_LIBS := libgcc libatomic libstdc++-v3 libobjc
+endif
+$(BUILD)/gcc/_libgcc_done: $(BUILD)/gcc/_done $(BUILD)/ndk-include_ndk $(GCC_TARGET_PREREQ)
+ifeq ($(TARGET),ppc-warpos)
+	# libstdc++ does not track changes to the runtime headers.
+	$(if $(filter %/newlib/_done %/gthr-warpos.h,$?),rm -rf $(BUILD)/gcc/$(TARGET)/libstdc++-v3)
+	# gthr-warpos.c uses the SDK's thread tags. A new SDK can have older file dates.
+	$(if $(filter %/ndk-include_ndk,$?),rm -rf $(BUILD)/gcc/$(TARGET)/libgcc)
+	# Old SDK archives in an existing prefix shadow the compiler's libraries.
+	rm -f $(PREFIX)/$(TARGET)/lib/{libstdc++,libsupc++}.a
+	# The driver needs libgccwos.a for the libobjc and libstdc++ configure link tests.
+	$(L0)"make target libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) all-target-libgcc $(L2)
+	$(L0)"install target libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) install-target-libgcc $(L2)
+	install -m 644 $(PREFIX)/lib/gcc/$(TARGET)/$(GCC_DIR_VERSION)/libgcc.a $(PREFIX)/$(TARGET)/lib/libgccwos.a
+endif
+ifeq ($(THREADS),warpos)
+	test "$$($(TARGET_AR_FOR_BUILD) t $(PREFIX)/$(TARGET)/lib/libgccwos.a | grep -Fxc gthr-warpos.o)" = 1
+endif
+	$(L0)"make target libraries"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(addprefix all-target-,$(GCC_TARGET_LIBS)) $(L2)
+	$(L0)"install target libraries"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) $(GCC_TARGET_INSTALL_FLAGS) $(addprefix install-target-,$(GCC_TARGET_LIBS)) $(L2)
+	echo "done" >$@
+else
 # libstdc++ is built without dependency tracking (no-dependencies in its
 # configure.ac), so its objects don't follow the headers they were compiled
 # against, nor the compiler that compiled them: a changed gthread header leaves
@@ -1763,10 +2160,12 @@ endif
 	$(L0)"make libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) all-target $(L2)
 	$(L0)"install libgcc"$(L1) $(MAKE) -C $(BUILD)/gcc $(GCC_TARGET_MAKE_FLAGS) install-target $(L2)
 	@echo "done" >$@
+endif
 
 # =================================================
 # libnix4.library
 # =================================================
+ifeq ($(TARGET),m68k-amigaos)
 .PHONY: libnix4.library
 libnix4.library: $(BUILD)/libnix/libb/libnix4.library
 $(BUILD)/libnix/libb/libnix4.library: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/_done
@@ -1774,15 +2173,49 @@ $(BUILD)/libnix/libb/libnix4.library: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/
 	$(MAKE) -C $(BUILD)/libnix -f $(PROJECTS)/libnix/Makefile.m68k-amigaos root=$(PROJECTS)/libnix libb/libnix4.library $(L2)
 	# libnix's make leaves an up-to-date library alone, older than the stamps above
 	touch $@
+endif
 
 # =================================================
 # clib2
 # =================================================
 
+ifneq (,$(filter m68k-amigaos ppc-amigaos,$(TARGET)))
 .PHONY: clib2
 clib2: $(BUILD)/clib2/_done
 
-$(BUILD)/clib2/_done: $(PROJECTS)/clib2/LICENSE $(shell find 2>/dev/null $(PROJECTS)/clib2 -not \( -path $(PROJECTS)/clib2/.git -prune \) -type f) $(BUILD)/libnix/_done $(BUILD)/gcc/_done
+$(PROJECTS)/clib2/LICENSE:
+	scripts/repos clone clib2 4
+
+$(BUILD)/clib2/_done: $(PROJECTS)/clib2/LICENSE $(shell find 2>/dev/null $(PROJECTS)/clib2 -not \( -path $(PROJECTS)/clib2/.git -prune \) -type f) $(BUILD)/gcc/_done
+
+ifeq ($(TARGET),ppc-amigaos)
+# Build the C libraries before configuring the corresponding GCC multilibs.
+OS4_SDK := $(PREFIX)/$(TARGET)/SDK
+OS4_CLIB_FLAGS := AR="$(TARGET)-ar -q" RANLIB="$(TARGET)-ranlib"
+# The library makefiles set their own target CFLAGS and use VERBOSE as a command prefix.
+$(BUILD)/clib2/_done $(BUILD)/clib4/_done: private MAKEOVERRIDES :=
+
+$(BUILD)/clib2/_done:
+	mkdir -p $(@D) $(OS4_SDK)/clib2
+	rsync -a --no-group --delete $(PROJECTS)/clib2/library/ $(@D)/
+	$(L0)"make clib2"$(L1) $(MAKE) -C $(@D) -f GNUmakefile.os4 $(OS4_CLIB_FLAGS) \
+	  CC="$(TARGET)-gcc -mcrt=clib2" SDK_INCLUDE=$(OS4_SDK)/include/include_h NET_INCLUDE=$(OS4_SDK)/include/netinclude $(L2)
+	rsync -a --no-group $(@D)/{include,lib,lib.threadsafe} $(PROJECTS)/clib2/LICENSE $(OS4_SDK)/clib2/
+	echo "done" >$@
+
+# clib4's crtbegin defines its own .eh_frame marker.
+.PHONY: clib4
+clib4: $(BUILD)/clib4/_done
+$(BUILD)/clib4/_done: $(DOWNLOAD)/$(os4-clib4_ARCHIVE) $(BUILD)/gcc/_done
+	mkdir -p $(@D) $(OS4_SDK)/clib4/{lib,include}
+	tar xzf $< --strip-components=1 -C $(@D)
+	$(L0)"make clib4"$(L1) $(MAKE) -C $(@D) -f GNUmakefile.os4 VERBOSE= $(OS4_CLIB_FLAGS) \
+	  CC="$(TARGET)-gcc -fno-asynchronous-unwind-tables" STRIP="$(TARGET)-strip" SDK_INCLUDE=$(OS4_SDK)/include INSTALL_PREFIX=$(OS4_SDK)/clib4 $(L2)
+	$(L0)"install clib4"$(L1) $(MAKE) -C $(@D) -f GNUmakefile.os4 VERBOSE= install MAKELINK="ln -sr" INSTALL_PREFIX=$(OS4_SDK)/clib4 $(L2)
+	cp $(@D)/LICENSE* $(OS4_SDK)/clib4/
+	echo "done" >$@
+else
+$(BUILD)/clib2/_done: $(BUILD)/libnix/_done
 	$(if $(filter %/gcc/_done,$?),rm -rf $(BUILD)/clib2)
 	@mkdir -p $(BUILD)/clib2/
 	@rsync -a --no-group $(PROJECTS)/clib2/library/* $(BUILD)/clib2
@@ -1795,17 +2228,31 @@ $(BUILD)/clib2/_done: $(PROJECTS)/clib2/LICENSE $(shell find 2>/dev/null $(PROJE
 	# libdebug.a works with every C runtime: also install it where they all find it
 	rsync -a --no-group --include='*/' --include=libdebug.a --exclude='*' $(BUILD)/clib2/lib $(PREFIX)/$(TARGET)
 	@echo "done" >$@
-
-$(PROJECTS)/clib2/LICENSE:
-	scripts/repos clone clib2 4
+endif
+endif
 
 # =================================================
 # libpthread
 # =================================================
 
+ifneq (,$(filter m68k-amigaos ppc-warpos,$(TARGET)))
 .PHONY: libpthread
 libpthread: $(BUILD)/libpthread/_done
 
+ifeq ($(TARGET),ppc-warpos)
+# WarpOS_Ports provides both libraries. Keep Newlib's sched.h and threads.h.
+$(BUILD)/libpthread/_done: private MAKEOVERRIDES :=
+$(BUILD)/libpthread/_done: $(DOWNLOAD)/$(warpos-ports_ARCHIVE) $(BUILD)/newlib/_done
+	rm -rf $(@D)
+	mkdir -p $(@D)
+	tar xzf $< --strip-components=1 -C $(@D)
+	$(L0)"make libpthread"$(L1) $(MAKE) -C $(@D)/pthreads CC="$(TARGET)-gcc" AR="$(TARGET_AR_FOR_BUILD)" $(L2)
+	# RangeSeed can also be supplied by the program.
+	$(L0)"make libamigawos"$(L1) $(MAKE) -C $(@D)/libamigawos CC="$(TARGET)-gcc" AR="$(TARGET_AR_FOR_BUILD)" CPPFLAGS=-fcommon $(L2)
+	install -m 644 $(@D)/pthreads/{pthread,semaphore}.h $(PREFIX)/$(TARGET)/newlib/include/
+	install -m 644 $(@D)/pthreads/libpthread.a $(@D)/libamigawos/libamigawos.a $(PREFIX)/$(TARGET)/newlib/lib/
+	echo "done" >$@
+else
 $(BUILD)/libpthread/_done: $(BUILD)/libpthread/Makefile
 	@rsync -a --no-group --exclude=debug.h $(BUILD)/libpthread/*.h $(PREFIX)/$(TARGET)/include/
 	$(L0)"make libpthread"$(L1) cd $(BUILD)/libpthread && $(MAKE) -f Makefile.m68k-amigaos $(L2)
@@ -1822,10 +2269,29 @@ $(BUILD)/libpthread/Makefile: $(BUILD)/libnix/_done $(PROJECTS)/aros-stuff/pthre
 
 $(PROJECTS)/aros-stuff/pthreads/Makefile:
 	scripts/repos clone aros-stuff 4
+endif
+endif
 
 # =================================================
 # newlib
 # =================================================
+ifeq ($(TARGET),ppc-warpos)
+# AmigaDOS enters a 68k Hunk before RunPPC transfers control to Newlib.
+# Only the assembler needs a 68k target. Keep it private to the build.
+$(BUILD_TOOLS)/m68k-gas/_done: private MAKEOVERRIDES :=
+$(BUILD_TOOLS)/m68k-gas/_done: $(BUILD)/binutils/_done
+	mkdir -p $(@D)
+	$(L0)"configure m68k gas"$(L1) cd $(@D) && CC="$(BUILD_CC)" CXX="$(BUILD_CXX)" \
+	  CFLAGS="$(BUILD_CFLAGS)" CXXFLAGS="$(BUILD_CXXFLAGS)" LDFLAGS="$(BUILD_LDFLAGS)" \
+	  $(PROJECTS)/binutils/configure --target=m68k-amigaos --disable-werror --disable-nls \
+	  --disable-gdb --disable-sim --disable-plugins --without-msgpack $(L2)
+	$(L0)"make m68k gas"$(L1) $(MAKE) -C $(@D) all-gas MAKEINFO=$(MAKEINFO) $(L2)
+	touch $@
+
+WARP_STARTUP := $(PROJECTS)/newlib-cygwin/newlib/libc/sys/warpos/startup
+endif
+
+ifneq (,$(filter m68k-amigaos ppc-morphos ppc-warpos,$(TARGET)))
 # The only C++ in newlib, its AmigaOS malloc, must not need the C++ runtime,
 # in hosted builds too.
 NEWLIB_CFLAGS ?= $(CFLAGS_FOR_TARGET)
@@ -1843,20 +2309,49 @@ NEWLIB_FILES = $(shell find 2>/dev/null $(PROJECTS)/newlib-cygwin/newlib -type f
 .PHONY: newlib
 newlib: $(BUILD)/newlib/_done
 
-$(BUILD)/newlib/_done: $(BUILD)/newlib/newlib/libc.a
-	@echo "done" >$@
-
-ifeq (,$(HOST))
-  NEWLIB_BINUTILS_PREREQ := $(BUILD)/binutils/_gdb
+ifneq (,$(PPC_TARGET))
+newlib: ndk
+  NEWLIB_FLAGS += --enable-newlib-mb --disable-shared
+  ifeq ($(TARGET),ppc-warpos)
+    NEWLIB_FLAGS += --disable-multilib
+    NEWLIB_BINUTILS_PREREQ := $(BUILD_TOOLS)/m68k-gas/_done
+  endif
 else
-  NEWLIB_BINUTILS_PREREQ := $(BUILD)/binutils/_done
+# --disable-newlib-reent-check-verify: with reent-small, newlib otherwise
+# asserts on every lazily allocated reent field, so rand(), strtok() or
+# gmtime() alone link assert(), fiprintf() and all of stdio.
+# --disable-newlib-mb: AmigaOS is ISO-8859-1 throughout, and the multibyte
+# support made scanf() and the isw*() functions link 29 KB of Unicode and
+# Japanese tables.
+  NEWLIB_FLAGS += --enable-newlib-reent-small --disable-newlib-mb --disable-newlib-reent-check-verify
+  NEWLIB_HEADERS_PREREQ := $(BUILD)/newlib/_headers
+  NEWLIB_BINUTILS_PREREQ := $(BUILD)/binutils/$(if $(HOST),_done,_gdb)
 endif
 
-$(BUILD)/newlib/newlib/libc.a: $(BUILD)/newlib/newlib/Makefile $(BUILD)/newlib/_headers $(NEWLIB_BINUTILS_PREREQ) $(NEWLIB_FILES)
+$(BUILD)/newlib/_done: $(BUILD)/newlib/newlib/Makefile $(NEWLIB_HEADERS_PREREQ) $(NEWLIB_BINUTILS_PREREQ) $(NEWLIB_FILES)
 	$(L0)"make newlib"$(L1) $(MAKE) -C $(BUILD)/newlib/newlib $(L2)
+ifeq ($(TARGET),ppc-warpos)
+	# Install the target headers and archives under the names used by the WarpOS driver.
+	$(L0)"install newlib"$(L1) $(MAKE) -C $(@D)/newlib install tooldir=$(@D)/install $(L2)
+	mkdir -p $(PREFIX)/$(TARGET)/lib $(PREFIX)/$(TARGET)/newlib/lib
+	rsync -a --no-group $(@D)/install/sys-include/ $(PREFIX)/$(TARGET)/newlib/include/
+	install -m 644 $(@D)/install/lib/libc.a $(PREFIX)/$(TARGET)/newlib/lib/libcwos.a
+	install -m 644 $(@D)/install/lib/{libglosswos,libm}.a $(PREFIX)/$(TARGET)/newlib/lib/
+	$(TARGET)-gcc -E -P $(WARP_STARTUP)/wosstart68k.S -o $(@D)/wosstart68k.s
+	cd $(@D) && $(BUILD_TOOLS)/m68k-gas/gas/as-new -m68000 -o loader.o wosstart68k.s
+	# ld places the section named startup first. GAS marks it as data by default.
+	cd $(@D) && $(TARGET)-objcopy --set-section-flags startup=contents,alloc,load,readonly,code \
+	  --remove-section=.text --strip-symbol=start loader.o wosstart68k.o
+	$(TARGET)-objdump -h $(@D)/wosstart68k.o | awk '$$2 == "startup" { getline; ok = /RELOC.*CODE/ } END { exit !ok }'
+	$(TARGET)-gcc -O2 -mrelocatable -c $(WARP_STARTUP)/startupwos.c -o $(@D)/startupwos.o
+	$(TARGET)-gcc -O2 -mrelocatable -c $(WARP_STARTUP)/end.S -o $(@D)/end.o
+	install -m 644 $(@D)/{wosstart68k,startupwos,end}.o $(PREFIX)/$(TARGET)/lib/
+else
 	$(L0)"install newlib"$(L1) $(MAKE) -C $(BUILD)/newlib/newlib install $(L2)
-	@touch $@
+endif
+	@echo "done" >$@
 
+ifeq ($(TARGET),m68k-amigaos)
 # newlib's headers in sys-include, after gcc's build put the amigaos copies
 # there.  Before configure as well as before the build: configure checks the
 # preprocessor by including <limits.h> with the installed cross compiler,
@@ -1876,26 +2371,24 @@ $(BUILD)/newlib/_headers: $(NEWLIB_HEADERS) $(BUILD)/gcc/_done | $(PREFIX_STAMP)
 	find $(BUILD)/newlib -name targ-include -type d -prune -exec rsync -a --no-group $(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/include/ {} \;
 	touch $@
 
-# --disable-newlib-reent-check-verify: with reent-small, newlib otherwise
-# asserts on every lazily allocated reent field, so rand(), strtok() or
-# gmtime() alone link assert(), fiprintf() and all of stdio.
-# --disable-newlib-mb: AmigaOS is ISO-8859-1 throughout, and the multibyte
-# support made scanf() and the isw*() functions link 29 KB of Unicode and
-# Japanese tables.
+endif
+
 # A newer configure or Makefile.in starts over: newlib regenerating its own
 # Makefiles loses config-ml, and the multilib install fails.  So does a newer
 # gcc, as with the other runtimes: their makes recompile only changed sources,
 # and would keep code that calls functions which libgcc no longer has.
-$(BUILD)/newlib/newlib/Makefile: $(PROJECTS)/newlib-cygwin/newlib/configure $(wildcard $(PROJECTS)/newlib-cygwin/newlib/Makefile.in) $(BUILD)/ndk-include_ndk $(BUILD)/gcc/_done $(BUILD)/newlib/_headers | $(PREFIX_STAMP)
+$(BUILD)/newlib/newlib/Makefile: $(PROJECTS)/newlib-cygwin/newlib/configure $(wildcard $(PROJECTS)/newlib-cygwin/newlib/Makefile.in) $(BUILD)/ndk-include_ndk $(BUILD)/gcc/_done $(NEWLIB_HEADERS_PREREQ) | $(PREFIX_STAMP)
 	$(if $(filter %/configure %/Makefile.in %/gcc/_done,$?),rm -rf $(BUILD)/newlib/*/)
 	mkdir -p $(BUILD)/newlib/newlib
 	if [ ! -f "$(BUILD)/newlib/newlib/Makefile" ]; then \
-	$(L00)"configure newlib"$(L1) cd $(BUILD)/newlib/newlib && $(NEWLIB_CONFIG) CFLAGS="$(NEWLIB_CFLAGS)" CC_FOR_BUILD="$(CC)" CXXFLAGS="$(NEWLIB_CXXFLAGS)" $(PROJECTS)/newlib-cygwin/newlib/configure --host=$(TARGET) --prefix=$(PREFIX) --enable-newlib-io-long-long --enable-newlib-io-c99-formats --enable-newlib-reent-small --disable-newlib-mb --enable-newlib-long-time_t --disable-newlib-reent-check-verify $(NEWLIB_FLAGS) $(L2) \
+	$(L00)"configure newlib"$(L1) cd $(BUILD)/newlib/newlib && $(NEWLIB_CONFIG) CFLAGS="$(NEWLIB_CFLAGS)" CC_FOR_BUILD="$(CC)" CXXFLAGS="$(NEWLIB_CXXFLAGS)" $(PROJECTS)/newlib-cygwin/newlib/configure --host=$(TARGET) --prefix=$(PREFIX) --enable-newlib-io-long-long --enable-newlib-io-c99-formats --enable-newlib-long-time_t $(NEWLIB_FLAGS) $(L2) \
 	; else touch "$(BUILD)/newlib/newlib/Makefile"; fi
 
 $(PROJECTS)/newlib-cygwin/newlib/configure:
 	scripts/repos clone newlib-cygwin 4
+endif
 
+ifeq ($(TARGET),m68k-amigaos)
 # =================================================
 # ixemul
 # =================================================
@@ -1955,18 +2448,117 @@ ixemul-full: $(BUILD)/ixemul/_done
 # repos-current: a .repos from before ixemul was a module has no line for it
 $(PROJECTS)/ixemul/configure: | repos-current
 	scripts/repos clone ixemul 4
+endif
 
 # =================================================
 # sdk installation
 # =================================================
 # sdk-<name> installs sdk/<name>.sdk
-SDKS := $(patsubst sdk/%.sdk,sdk-%,$(wildcard sdk/*.sdk))
-.PHONY: all-sdk $(SDKS)
-all-sdk: $(SDKS)
+# Some SDKs are supplied by the platform kit itself.
+ifeq ($(TARGET),ppc-amigaos)
+  BUNDLED_SDKS := ahi camd cgx filesysbox mui mcc_betterstring mcc_guigfx mcc_nlist mcc_texteditor mcc_thebar p96 warp3d xad
+else ifeq ($(TARGET),ppc-morphos)
+  BUNDLED_SDKS := ahi camd cgx guigfx mui openpci poseidon render reqtools xad
+else ifeq ($(TARGET),ppc-warpos)
+  BUNDLED_SDKS := ahi camd cgx reqtools warp3d xad
+endif
+
+SDK_FILES := $(shell grep -l '^Targets: .*$(TARGET)' sdk/*.sdk)
+ifneq (,$(PPC_TARGET))
+  SDK_PREREQ := ndk sfdc
+  $(addprefix sdk-,$(BUNDLED_SDKS)): ndk
+else
+  # Descriptors without a Targets line predate the PowerPC ports.
+  SDK_FILES += $(shell grep -L '^Targets:' sdk/*.sdk)
+  SDK_PREREQ := libnix
+endif
+SDKS := $(patsubst sdk/%.sdk,sdk-%,$(SDK_FILES))
+ifeq ($(TARGET),ppc-amigaos)
+sdk-guigfx: sdk-render
+else ifneq (,$(PPC_TARGET))
+$(filter sdk-mcc_%,$(SDKS)): sdk-mui
+endif
+.PHONY: all-sdk $(SDKS) $(addprefix sdk-,$(BUNDLED_SDKS))
+all-sdk: $(SDKS) $(addprefix sdk-,$(BUNDLED_SDKS))
+
+define install-sdk
+	$(L0)"sdk $(1)"$(L1) BUILD="$(BUILD)" HOST_RUNNER="$(HOST_RUNNER)" EXEEXT="$(EXEEXT)" TARGET_CC_FOR_BUILD="$(TARGET_CC_FOR_BUILD)" TARGET_AR_FOR_BUILD="$(TARGET_AR_FOR_BUILD)" FD2SFD_FOR_BUILD="$(FD2SFD_FOR_BUILD)" SFDC_FOR_BUILD="$(SFDC_FOR_BUILD)" LHA_FOR_BUILD="$(LHA_FOR_BUILD)" $(CURDIR)/scripts/sdk-install $(1) $(PREFIX) $(L2)
+endef
 
 # a static pattern rule: make skips the implicit rule search for phony targets
-$(SDKS): sdk-%: sdk/%.sdk libnix | $(LHA_PREREQ)
-	$(L0)"sdk $*"$(L1) BUILD="$(BUILD)" HOST_RUNNER="$(HOST_RUNNER)" EXEEXT="$(EXEEXT)" TARGET_CC_FOR_BUILD="$(TARGET_CC_FOR_BUILD)" TARGET_AR_FOR_BUILD="$(TARGET_AR_FOR_BUILD)" FD2SFD_FOR_BUILD="$(FD2SFD_FOR_BUILD)" SFDC_FOR_BUILD="$(SFDC_FOR_BUILD)" LHA_FOR_BUILD="$(LHA_FOR_BUILD)" $(CURDIR)/scripts/sdk-install $* $(PREFIX) $(L2)
+$(filter-out sdk-powersdl,$(SDKS)): sdk-%: sdk/%.sdk $(SDK_PREREQ) | $(LHA_PREREQ)
+	$(call install-sdk,$*)
+
+ifeq ($(TARGET),ppc-morphos)
+POWERSDL_SRC := $(BUILD)/sdk/powersdl_src/source
+POWERSDL_ADDONS := SDL_gfx SDL_image SDL_mixer SDL_net SDL_sound SDL_ttf smpeg
+POWERSDL_LIBS := $(addsuffix .a,$(addprefix lib,SDL $(POWERSDL_ADDONS)))
+sdk-powersdl: sdk/powersdl.sdk $(SDK_PREREQ) libgcc $(POWERSDL_SRC)/SDL/MorphOS/Makefile
+	$(call install-sdk,powersdl)
+	$(L0)"make PowerSDL"$(L1) $(MAKE) -C $(POWERSDL_SRC)/SDL/MorphOS \
+	  CC="$(TARGET)-gcc -std=gnu11 -fcommon" AR=$(TARGET)-ar \
+	  lib/libSDL.a lib/libb32/libSDL.a lib/libb32/libSDL-nc.a $(L2)
+	# The add-on FDs use sysv,r12base. Use the same glue generator as upstream.
+	$(L0)"make PowerSDL add-ons"$(L1) set -e; cd $(POWERSDL_SRC); \
+	  inc=$(PREFIX)/$(TARGET)/os-include; export AS=$(TARGET)-as AR=$(TARGET)-ar; \
+	  for name in $(POWERSDL_ADDONS); do \
+	    base=powersdl_$${name#SDL_}; clib=$$inc/clib/$${base}_protos.h; \
+	    case $$name in \
+	      SDL_sound) src=SDL_sound/MorphOS/libSDL_sound.c ;; \
+	      smpeg) src=smpeg/MorphOS/libsmpeg.c; base=smpeg; clib=smpeg/MorphOS/include/clib/smpeg_protos_real.h ;; \
+	      *) src=$$name/morphos/lib$${name}shared.c ;; \
+	    esac; \
+	    for mode in gluelib brelgluelib; do \
+	      dir=SDL/MorphOS/lib; flags=; \
+	      if test "$$mode" = brelgluelib; then dir=$$dir/libb32; flags=-mresident32; fi; \
+	      perl ../Development/gg/bin/cvinclude.pl --fd="$$inc/fd/$${base}_lib.fd" \
+	        --clib="$$clib" --$$mode="$$dir/lib$$name.a"; \
+	      test -s "$$dir/lib$$name.a"; \
+	      $(TARGET)-gcc -std=gnu11 -noixemul -mcpu=750 -Os -fcommon $$flags -I"$$inc/SDL" -c "$$src" -o "$$dir/$$name.o"; \
+	      $(TARGET)-ar rs "$$dir/lib$$name.a" "$$dir/$$name.o"; \
+	    done; \
+	  done $(L2)
+	cd $(POWERSDL_SRC)/SDL/MorphOS/lib && install -m 644 $(POWERSDL_LIBS) $(PREFIX)/$(TARGET)/lib/
+	install -m 644 $(POWERSDL_SRC)/SDL/MorphOS/lib/libsmpeg.a $(PREFIX)/$(TARGET)/lib/libnix/
+	set -e; cd $(POWERSDL_SRC)/SDL/MorphOS/lib/libb32; \
+	  for dir in $(PREFIX)/$(TARGET)/lib/libb32{,/libnix,/newlib}; do \
+	    mkdir -p "$$dir"; install -m 644 $(POWERSDL_LIBS) libSDL-nc.a "$$dir/"; \
+	  done
+
+$(POWERSDL_SRC)/SDL/MorphOS/Makefile: $(DOWNLOAD)/$(powersdl_ARCHIVE) $(DOWNLOAD)/$(ppc-morphos_ARCHIVE) $(wildcard patches/powersdl/*.diff) scripts/sdk-patch | $(LHA_PREREQ)
+	rm -rf $(BUILD)/sdk/powersdl_src
+	mkdir -p $(BUILD)/sdk
+	$(L0)"unpack PowerSDL"$(L1) cd $(BUILD)/sdk && $(LHA_FOR_BUILD) xf $(abspath $<) \
+	  'powersdl_src/source/SDL/MorphOS/*' 'powersdl_src/source/SDL/include/*' \
+	  'powersdl_src/source/SDL_*/morphos/libSDL_*shared.c' 'powersdl_src/source/SDL_sound/MorphOS/libSDL_sound.c' \
+	  'powersdl_src/source/smpeg/MorphOS/libsmpeg.c' 'powersdl_src/source/smpeg/MorphOS/include/clib/smpeg_protos_real.h' $(L2)
+	# Keep the publisher's generator and its Perl dependency in the build tree.
+	cd $(BUILD)/sdk/powersdl_src && $(LHA_FOR_BUILD) pq $(word 2,$^) morphossdk/sdk.pack | \
+	  tar -xJf - Development/gg/bin/cvinclude.pl Development/gg/bin/Tie/IxHash.pm
+	scripts/sdk-patch $(POWERSDL_SRC) $(wildcard patches/powersdl/*.diff)
+	touch $@
+endif
+
+ifeq ($(TARGET),m68k-amigaos)
+# The classic SDL SDK is built from source with the upstream AmigaOS 3 makefile.
+.PHONY: sdk-sdl
+all-sdk: sdk-sdl
+sdk-sdl: $(BUILD)/sdk/sdl/Makefile.amigaos3 sdk-ahi sdk-cgx libgcc vasm
+	$(L0)"make SDL"$(L1) $(MAKE) -C $(BUILD)/sdk/sdl -f Makefile.amigaos3 PREFX=$(PREFIX) CPU=68040 GCCDEFINES=-std=gnu89 \
+	  CC=$(TARGET)-gcc AS=$(TARGET)-as AR=$(TARGET)-ar RL=$(TARGET)-ranlib \
+	  VASM=$(if $(HOST),$(BUILD_TOOLS_PREFIX),$(PREFIX))/bin/vasmm68k_mot $(L2)
+	mkdir -p $(PREFIX)/usr/{include/SDL,lib,share/doc/SDL}
+	install -m 644 $(BUILD)/sdk/sdl/{include,amiga/makefile-support}/*.h $(PREFIX)/usr/include/SDL/
+	install -m 644 $(BUILD)/sdk/sdl/libSDL.a $(PREFIX)/usr/lib/
+	install -m 644 $(BUILD)/sdk/sdl/{README,README-SDL.txt,README.AmigaOS,CREDITS,COPYING,BUGS} $(PREFIX)/usr/share/doc/SDL/
+
+$(BUILD)/sdk/sdl/Makefile.amigaos3: $(DOWNLOAD)/$(sdl_ARCHIVE) $(wildcard patches/sdl/*.diff) scripts/sdk-patch
+	rm -rf $(@D)
+	mkdir -p $(@D)
+	tar -xzf $< --strip-components=1 -C $(@D)
+	scripts/sdk-patch $(@D) $(wildcard patches/sdl/*.diff)
+	touch $@
+endif
 
 # =================================================
 # tag a release
@@ -2033,7 +2625,7 @@ $(VOLAMOS): $(DOWNLOAD)/$(VOLAMOS_ARC)
 
 # all installs it too, so that the toolchain can run what it builds. Not in a
 # toolchain for another host, as it is a program for this one.
-ifeq (,$(HOST))
+ifeq (,$(HOST)$(PPC_TARGET))
 all: $(VOLAMOS)
 endif
 endif
@@ -2055,8 +2647,8 @@ if-missing = $(if $(filter-out $(wildcard $(1)),$(1)),$(2))
 BINUTILS_IF_MISSING = $(call if-missing,$(BUILD)/binutils/_done,binutils)
 GDB_IF_MISSING = $(call if-missing,$(BUILD)/binutils/_gdb,gdb)
 GCC_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_done,gcc)
-# _libgcc_done comes after binutils, gcc and libnix
-MIN_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_libgcc_done $(BUILD)/ixemul/_done,min)
+# Only m68k builds ixemul separately. PPC uses the target SDK.
+MIN_IF_MISSING = $(call if-missing,$(BUILD)/gcc/_libgcc_done $(if $(PPC_TARGET),,$(BUILD)/ixemul/_done),min)
 # min includes none of these
 CLIB2_IF_MISSING = $(call if-missing,$(BUILD)/clib2/_done,clib2)
 LIBNIX4_IF_MISSING = $(call if-missing,$(BUILD)/libnix/libb/libnix4.library,libnix4.library)
@@ -2068,6 +2660,12 @@ LIBNIX4_IF_MISSING = $(call if-missing,$(BUILD)/libnix/libb/libnix4.library,libn
 RUNTEST_SIM = $(if $(SIM), SIM=$(SIM))
 SIM_BIN = $(or $(SIM),$(VOLAMOS))
 SIM_PREREQ = $(if $(SIM),,$(VOLAMOS))
+
+ifeq ($(TARGET),ppc-warpos)
+ifneq (,$(VOLAMOS_HOST)$(SIM))
+check-package: $(SIM_PREREQ)
+endif
+endif
 
 BOARD_PREREQ = $(if $(filter volamos%,$(board)),$(SIM_PREREQ))
 BOARD_PREREQ += $(if $(findstring -mcrt=clib2,$(board)),$(CLIB2_IF_MISSING))
@@ -2161,25 +2759,40 @@ check-libc:
 check: check-fast check-libc check-gcc
 check-libc check-gcc: $(MIN_IF_MISSING) $(SIM_PREREQ)
 
-# The gas and ld dump tests for the hunk target run on the build machine under DejaGnu.
+# The gas and ld dump tests run on the build machine under DejaGnu.
 # The gas m68k tests written for ELF expect % register syntax and fail on this target,
 # so gas's own exit status is ignored and only the Amiga tests decide.
 .PHONY: check-binutils
 check-binutils: check-binutils-gas check-binutils-ld
 
 .PHONY: check-binutils-gas
+ifneq (,$(PPC_TARGET))
+check-binutils-gas: gas-tests = ppc.exp
+else
+check-binutils-gas: gas-tests = all.exp
+check-binutils-gas: gas-filter = .*[Aa]miga
+endif
 check-binutils-gas: $(BINUTILS_IF_MISSING)
 	@rm -f $(BUILD)/binutils/gas/testsuite/gas.sum
-	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/binutils/gas check "RUNTESTFLAGS=all.exp" || true$(L2)
-	@{ echo '----- gas -----'; grep -E '^(PASS|FAIL|ERROR|XPASS|UNRESOLVED).*[Aa]miga' $(BUILD)/binutils/gas/testsuite/gas.sum 2>/dev/null || echo '(no tests run)'; } | tee $@.summary.txt
+	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/binutils/gas check "RUNTESTFLAGS=$(gas-tests)" $(if $(gas-filter),|| true)$(L2)
+	@{ echo '----- gas -----'; grep -E '^(PASS|FAIL|ERROR|XPASS|UNRESOLVED)$(gas-filter)' $(BUILD)/binutils/gas/testsuite/gas.sum 2>/dev/null || echo '(no tests run)'; } | tee $@.summary.txt
 	@echo "results: $(BUILD)/binutils/gas/testsuite/gas.{sum,log}"
-	@grep -qE '^PASS.*[Aa]miga' $(BUILD)/binutils/gas/testsuite/gas.sum
-	@! grep -qE '^(FAIL|ERROR|XPASS|UNRESOLVED).*[Aa]miga' $(BUILD)/binutils/gas/testsuite/gas.sum
+	@grep -qE '^PASS$(gas-filter)' $(BUILD)/binutils/gas/testsuite/gas.sum
+	@! grep -qE '^(FAIL|ERROR|XPASS|UNRESOLVED)$(gas-filter)' $(BUILD)/binutils/gas/testsuite/gas.sum
 
 .PHONY: check-binutils-ld
+ifeq ($(TARGET),ppc-morphos)
+# The MorphOS tests link two C files with the installed compiler.
+check-binutils-ld: $(MIN_IF_MISSING)
+check-binutils-ld: ld-tests = powerpc.exp CC_FOR_TARGET=$(PREFIX)/bin/$(TARGET)-gcc
+else ifeq ($(TARGET),ppc-amigaos)
+check-binutils-ld: ld-tests = powerpc.exp=amigaos-brel*
+else
+check-binutils-ld: ld-tests = amiga.exp
+endif
 check-binutils-ld: $(BINUTILS_IF_MISSING)
 	@rm -f $(BUILD)/binutils/ld/ld.sum
-	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/binutils/ld check "RUNTESTFLAGS=amiga.exp"$(L2)
+	$(L0)"$@"$(L1)$(MAKE) -C $(BUILD)/binutils/ld check "RUNTESTFLAGS=$(ld-tests)"$(L2)
 	@{ echo '----- ld -----'; grep -E '^(PASS|FAIL|ERROR|XPASS|UNRESOLVED)' $(BUILD)/binutils/ld/ld.sum 2>/dev/null || echo '(no tests run)'; } | tee $@.summary.txt
 	@echo "results: $(BUILD)/binutils/ld/ld.{sum,log}"
 	@grep -qE '^PASS' $(BUILD)/binutils/ld/ld.sum
@@ -2253,10 +2866,15 @@ check-libnix: $(MIN_IF_MISSING) $(LIBNIX4_IF_MISSING) $(SIM_PREREQ)
 # fd2pragma script is tested from the build tree: the C fd2pragma is installed.
 .PHONY: check-sfdc
 check-sfdc: $(MIN_IF_MISSING) $(BUILD)/sfdc/_done
+ifeq ($(TARGET),ppc-amigaos)
+	$(L0)"$@"$(L1)$(MAKE) --no-print-directory -B -C $(PROJECTS)/sfdc/test check-os4-compile \
+	  SFDC=$(SFDC_FOR_BUILD) OS4_CC=$(PREFIX)/bin/$(TARGET)-gcc OUT=$(BUILD)/sfdc/test-out$(L2)
+else
 	$(MAKE) --no-print-directory -C $(BUILD)/sfdc fd2pragma
 	$(L0)"$@"$(L1)$(MAKE) --no-print-directory -B -C $(PROJECTS)/sfdc/test \
 	  SFDC=$(SFDC_FOR_BUILD) FD2PRAGMA=$(BUILD)/sfdc/fd2pragma \
 	  CC=$(PREFIX)/bin/$(TARGET)-gcc OUT=$(BUILD)/sfdc/test-out$(L2)
+endif
 
 # Build libpthread's regression programs for each multilib, check what they
 # link, and run under volamos the ones that pass there.  They link with the
@@ -2360,6 +2978,7 @@ check-rust: check-gcc-rust
 SHELL_SCRIPTS = \
 	scripts/archives \
 	scripts/checkout \
+	scripts/install-ppc-sdk \
 	scripts/libc-test \
 	scripts/manifest \
 	scripts/release-reviewers \
@@ -2456,6 +3075,7 @@ check-libc-test: $(PROJECTS)/libc-test/Makefile $(MIN_IF_MISSING) $(LIBC_TEST_PR
 .PHONY: info
 info:
 	echo $@ $(UNAME_S)
+	echo TARGET=$(TARGET)
 	echo PREFIX=$(PREFIX)
 	echo GCC_VERSION=$(GCC_VERSION)
 	echo CFLAGS=$(CFLAGS)
@@ -2495,6 +3115,15 @@ branch:
 # =================================================
 # multilib support
 # =================================================
+ifeq ($(TARGET),ppc-amigaos)
+MULTI = MODNAME/.: MODNAME/clib2:-mcrt=clib2 MODNAME/clib4:-mcrt=clib4 MODNAME/clib2/soft-float:-mcrt=clib2_-msoft-float
+else ifeq ($(TARGET),ppc-morphos)
+MULTI = MODNAME/.: MODNAME/libb32:-mbaserel32 MODNAME/libnix:-mclib=libnix MODNAME/newlib:-mclib=newlib \
+		MODNAME/libb32/libnix:-mbaserel32_-mclib=libnix MODNAME/libb32/newlib:-mbaserel32_-mclib=newlib
+else ifeq ($(TARGET),ppc-warpos)
+MULTI = MODNAME/.:
+else
+MULTI_CRT = -mcrt=nix20
 # The libm020 directories serve every CPU from the 68020 up, so they are
 # built with -m68020-60, the instructions all of them implement.
 MULTI = MODNAME/.: \
@@ -2506,8 +3135,10 @@ MULTI = MODNAME/.: \
 		MODNAME/libb32/libm020:-fbaserel32_-m68020-60 \
 		MODNAME/libb32/libm020/libm881:-fbaserel32_-m68020-60_-m68881
 
-# MULTI and gcc/config/m68k/t-amigaos describe the same set of multilibs
-# twice: t-amigaos tells the driver which directory a set of flags selects,
+endif
+
+# MULTI and GCC's target configuration describe the same multilibs.
+# GCC tells the driver which directory a set of flags selects,
 # MULTI tells this Makefile which directories to build the libraries for.
 # If they drift, a library is built for a directory the driver never selects,
 # or the driver selects a directory with nothing in it. check-multilib
@@ -2541,13 +3172,13 @@ INSTALL_MULTILIBS = $(L0)"install $1"$(L1) $(foreach T, $(subst MODNAME,$1,$(MUL
 # reported only the status of the last one.
 MULTI_STEP_END = || exit 1;
 
-# 1=module name 3,4... = params for make
-MULTIMAKE = $(L0)"make $1"$(L1) $(foreach T,$(subst MODNAME,$1,$(MULTI)), $(MAKE) -C $(BUILD)/$(word 1,$(subst :, ,${T})) $3 $4 $5 $6 $7 $8 $(MULTI_STEP_END)) $(L2)
+# 1=module name 2,3... = params for make
+MULTIMAKE = $(L0)"make $1"$(L1) $(foreach T,$(subst MODNAME,$1,$(MULTI)), $(MAKE) -C $(BUILD)/$(word 1,$(subst :, ,${T})) $2 $3 $4 $5 $6 $7 $8 $(MULTI_STEP_END)) $(L2)
 
 # 1=module name 2=multilib path 3=cflags; a module's own flags go in
 # MULTI_CFLAGS, set on its configure target.
 MULTICONFIGURE1 = mkdir -p $(BUILD)/$2 && cd $(BUILD)/$2 && \
-	PKG_CONFIG=/bin/false CC=$(TARGET)-gcc CXX=$(TARGET)-g++ AR=$(TARGET)-ar LD=$(TARGET)-ld CFLAGS="$(subst _, ,$3) -mcrt=nix20 $(MULTI_CFLAGS) $(CFLAGS_FOR_TARGET)" $(PROJECTS)/$1/configure
+	PKG_CONFIG=/bin/false CC=$(TARGET)-gcc CXX=$(TARGET)-g++ AR=$(TARGET)-ar LD=$(TARGET)-ld CFLAGS="$(subst _, ,$3) $(MULTI_CRT) $(MULTI_CFLAGS) $(CFLAGS_FOR_TARGET)" $(PROJECTS)/$1/configure
 
 # 1=module name 3,4...= params for configure
 MULTICONFIGURE = $(L0)"configure $1"$(L1) $(foreach T,$(subst MODNAME,$1,$(MULTI)),( $(call MULTICONFIGURE1,$1,$(word 1,$(subst :, ,${T})),$(word 2,$(subst :, ,${T}))) $3 $4 $5 $6 $7 $8 ) $(MULTI_STEP_END))$(L2)
@@ -2565,23 +3196,32 @@ zlib: $(BUILD)/$(zlib_DIR)/_done
 $(BUILD)/$(zlib_DIR)/_done: $(PREFIX)/$(TARGET)/lib/libz.a
 	@echo "done" >$@
 
+ZLIB_INCLUDE := $(PREFIX)/$(TARGET)/include
+ifeq ($(TARGET),ppc-amigaos)
+  ZLIB_INCLUDE := $(OS4_SDK)/local/common/include
+else ifeq ($(TARGET),ppc-warpos)
+  ZLIB_INCLUDE := $(PREFIX)/$(TARGET)/newlib/include
+endif
 $(PREFIX)/$(TARGET)/lib/libz.a: $(BUILD)/$(zlib_DIR)/libz.a
-	@rsync -a --no-group $(PROJECTS)/$(zlib_DIR)/zlib.h $(PREFIX)/$(TARGET)/include/
-	@rsync -a --no-group $(BUILD)/$(zlib_DIR)/zconf.h $(PREFIX)/$(TARGET)/include/
+	mkdir -p $(ZLIB_INCLUDE)
+	install -m 644 $(PROJECTS)/$(zlib_DIR)/zlib.h $(BUILD)/$(zlib_DIR)/zconf.h $(ZLIB_INCLUDE)/
+ifeq ($(TARGET),ppc-morphos)
+	install -m 644 $(PROJECTS)/$(zlib_DIR)/zlib.h $(BUILD)/$(zlib_DIR)/zconf.h $(PREFIX)/$(TARGET)/include-newlib/
+endif
 	$(call INSTALL_MULTILIBS,$(zlib_DIR),libz.a)
 	@touch $@
 
 $(BUILD)/$(zlib_DIR)/libz.a: $(BUILD)/$(zlib_DIR)/Makefile
-	+$(call MULTIMAKE,$(zlib_DIR),libz.a,AR=$(TARGET)-ar,ARFLAGS=rc)
+	+$(call MULTIMAKE,$(zlib_DIR),libz.a,AR=$(TARGET)-ar,ARFLAGS=rc,RANLIB=$(TARGET)-ranlib)
 	@touch $@
 
-# zlib and libpng are built once, against libnix, but every C runtime links
+# On m68k zlib and libpng are built against libnix, but every C runtime links
 # them, so they must not depend on anything only libnix has.
 # libnix's string.h inlines memmove(), which calls __bcopz(): __NO_INLINE__
 # turns those inlines off.
-$(BUILD)/$(zlib_DIR)/Makefile: MULTI_CFLAGS = -D__NO_INLINE__
+$(BUILD)/$(zlib_DIR)/Makefile: MULTI_CFLAGS = $(if $(PPC_TARGET),,-D__NO_INLINE__)
 $(BUILD)/$(zlib_DIR)/Makefile: $(PROJECTS)/$(zlib_DIR)/configure $(BUILD)/gcc/_libgcc_done
-	$(call MULTICONFIGURE,$(zlib_DIR),libz.a,)
+	$(call MULTICONFIGURE,$(zlib_DIR),libz.a,--static)
 	@touch $@
 
 $(PROJECTS)/$(zlib_DIR)/configure: $(DOWNLOAD)/$(zlib_DIR).tar.gz $(wildcard patches/zlib/*.diff) \
@@ -2619,7 +3259,7 @@ LIBPNG_DFA = $(BUILD)/$(libpng_DIR)/amigaos.dfa
 
 $(BUILD)/$(libpng_DIR)/libpng.a: $(BUILD)/$(libpng_DIR)/Makefile
 	printf 'option CONSOLE_IO off\n' >$(LIBPNG_DFA)
-	+$(call MULTIMAKE,$(libpng_DIR),libpng.a,DFA_XTRA=$(LIBPNG_DFA))
+	+$(call MULTIMAKE,$(libpng_DIR),DFA_XTRA=$(LIBPNG_DFA))
 	@touch $@
 
 $(BUILD)/$(libpng_DIR)/Makefile: $(PROJECTS)/$(libpng_DIR)/configure
@@ -2653,7 +3293,7 @@ $(PREFIX)/$(TARGET)/lib/libfreetype.a: $(BUILD)/$(freetype_DIR)/libfreetype.a
 	@touch $@
 
 $(BUILD)/$(freetype_DIR)/libfreetype.a: $(BUILD)/$(freetype_DIR)/Makefile
-	+$(call MULTIMAKE,$(freetype_DIR),libfreetype.a)
+	+$(call MULTIMAKE,$(freetype_DIR))
 	@touch $@
 
 $(BUILD)/$(freetype_DIR)/Makefile: $(PROJECTS)/$(freetype_DIR)/configure

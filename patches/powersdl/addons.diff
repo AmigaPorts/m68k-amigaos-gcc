@@ -1,0 +1,43 @@
+Match the constructor aliases to the int return type of CONSTRUCTOR_P.
+--- a/SDL_gfx/morphos/libSDL_gfxshared.c
++++ b/SDL_gfx/morphos/libSDL_gfxshared.c
+@@ -14,2 +14,2 @@
+-void _INIT_4_PowerSDLGfxBase(void) __attribute__((alias("__CSTP_init_PowerSDLGfxBase")));
++int _INIT_4_PowerSDLGfxBase(void) __attribute__((alias("__CSTP_init_PowerSDLGfxBase")));
+ void _EXIT_4_PowerSDLGfxBase(void) __attribute__((alias("__DSTP_cleanup_PowerSDLGfxBase")));
+--- a/SDL_image/morphos/libSDL_imageshared.c
++++ b/SDL_image/morphos/libSDL_imageshared.c
+@@ -15,2 +15,2 @@
+-void _INIT_4_PowerSDLImageBase(void) __attribute__((alias("__CSTP_init_PowerSDLImageBase")));
++int _INIT_4_PowerSDLImageBase(void) __attribute__((alias("__CSTP_init_PowerSDLImageBase")));
+ void _EXIT_4_PowerSDLImageBase(void) __attribute__((alias("__DSTP_cleanup_PowerSDLImageBase")));
+--- a/SDL_mixer/morphos/libSDL_mixershared.c
++++ b/SDL_mixer/morphos/libSDL_mixershared.c
+@@ -15,2 +15,2 @@
+-void _INIT_4_PowerSDLMixerBase(void) __attribute__((alias("__CSTP_init_PowerSDLMixerBase")));
++int _INIT_4_PowerSDLMixerBase(void) __attribute__((alias("__CSTP_init_PowerSDLMixerBase")));
+ void _EXIT_4_PowerSDLMixerBase(void) __attribute__((alias("__DSTP_cleanup_PowerSDLMixerBase")));
+--- a/SDL_net/morphos/libSDL_netshared.c
++++ b/SDL_net/morphos/libSDL_netshared.c
+@@ -12,2 +12,2 @@
+-void _INIT_4_PowerSDLNetBase(void) __attribute__((alias("__CSTP_init_PowerSDLNetBase")));
++int _INIT_4_PowerSDLNetBase(void) __attribute__((alias("__CSTP_init_PowerSDLNetBase")));
+ void _EXIT_4_PowerSDLNetBase(void) __attribute__((alias("__DSTP_cleanup_PowerSDLNetBase")));
+--- a/SDL_sound/MorphOS/libSDL_sound.c
++++ b/SDL_sound/MorphOS/libSDL_sound.c
+@@ -17,2 +17,2 @@
+-void _INIT_4_PowerSDLSoundBase(void) __attribute__((alias("__CSTP_init_PowerSDLSoundBase")));
++int _INIT_4_PowerSDLSoundBase(void) __attribute__((alias("__CSTP_init_PowerSDLSoundBase")));
+ void _EXIT_4_PowerSDLSoundBase(void) __attribute__((alias("__DSTP_cleanup_PowerSDLSoundBase")));
+--- a/SDL_ttf/morphos/libSDL_ttfshared.c
++++ b/SDL_ttf/morphos/libSDL_ttfshared.c
+@@ -15,2 +15,2 @@
+-void _INIT_4_PowerSDLTTFBase(void) __attribute__((alias("__CSTP_init_PowerSDLTTFBase")));
++int _INIT_4_PowerSDLTTFBase(void) __attribute__((alias("__CSTP_init_PowerSDLTTFBase")));
+ void _EXIT_4_PowerSDLTTFBase(void) __attribute__((alias("__DSTP_cleanup_PowerSDLTTFBase")));
+--- a/smpeg/MorphOS/libsmpeg.c
++++ b/smpeg/MorphOS/libsmpeg.c
+@@ -13,2 +13,2 @@
+-void _INIT_4_SMPEGBase(void) __attribute__((alias("__CSTP_init_SMPEGBase")));
++int _INIT_4_SMPEGBase(void) __attribute__((alias("__CSTP_init_SMPEGBase")));
+ void _EXIT_4_SMPEGBase(void) __attribute__((alias("__DSTP_cleanup_SMPEGBase")));

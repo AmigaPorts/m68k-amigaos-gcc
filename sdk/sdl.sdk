@@ -1,0 +1,9 @@
+Short: Simple DirectMedia Layer for AmigaOS 4
+Version: 1.2.16
+Url: https://github.com/AmigaPorts/SDL-1.2/releases/download/v1.2.16-release-amigaos4/SDL.lha
+Sha256: 06944992d0ac06c0f0c8e51687961320b62006a8921e7e550a8168bda175ff1d
+
+Targets: ppc-amigaos
+copy : SDL/SDK/local/newlib/include ppc-amigaos/SDK/local/newlib/include
+copy : SDL/SDK/local/newlib/lib ppc-amigaos/SDK/local/newlib/lib
+copy : SDL/docs usr/share/doc/SDL

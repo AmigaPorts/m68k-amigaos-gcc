@@ -3,6 +3,7 @@ Version: 20.0
 Url: http://aminet.net/dev/misc/guigfxlib.lha
 Sha256: c0be7adafd0595c094856a0434b34b7411c66daa7cb866d7b4c8c2da4cba3d35
 
+Targets: m68k-amigaos
 patch : guigfx_protos.h.diff
 
 doc/autodoc/guigfx = guigfx.guide
@@ -14,3 +15,14 @@ include/pragmas/guigfx_pragmas.h
 fd2sfd : guigfx_lib.fd clib/guigfx_protos.h
 sfdc : guigfx_lib.sfd
 stubs : guigfx_lib.sfd
+
+Targets: ppc-amigaos
+patch : guigfx_protos.h.diff
+patch : guigfx_os4.diff
+include_os4/guigfx/guigfx.h
+include_os4/guigfx/guigfx_internal.h
+include/clib/guigfx_protos.h
+include/fd/guigfx_lib.fd
+fd2sfd : guigfx_lib.fd clib/guigfx_protos.h
+clib : guigfx_lib.sfd guigfx
+sfdc : guigfx_lib.sfd guigfx

@@ -3,6 +3,7 @@ Version: 5.0-2020R3
 Url: https://github.com/amiga-mui/muidev/releases/download/MUI-5.0-2020R3/MUI-5.0-2020R3-os3.lha
 Sha256: d5d0c596ea0d8567f6e4f9347deb1e25b59d6a13bdca3aa8e10c7c5063a7f32a
 
+Targets: m68k-amigaos
 SDK/MUI/Autodocs/MCC/MCC_NumericString.doc
 SDK/MUI/Autodocs/MCC/MCC_BetterBalance.doc
 SDK/MUI/Autodocs/MCC/MCC_Aboutbox.doc
@@ -116,3 +117,6 @@ patch : SDK/MUI/C/include/libraries/mui.h.diff
 lib : muimaster_lib.sfd
 sed : m68k-amigaos/include/proto/muimaster_lib.h "s/^(#\s+include <inline\/muimaster_lib_protos.h>)$/#ifndef NO_INLINE_STDARG\n#define NO_INLINE_STDARG\n\1\n#undef NO_INLINE_STDARG\n#else\n\1\n#endif/"
 symlink: muimaster_lib.h include/proto/muimaster.h
+
+Targets: ppc-warpos
+SDK/MUI/C/include/libraries/mui.h

@@ -1,4 +1,6 @@
 FROM amigadev/crosstools:x86_64-w64-mingw32
+ARG TARGET
+RUN : "${TARGET:?Pass --build-arg TARGET=<target>}"
 
 WORKDIR /root
 
@@ -19,11 +21,12 @@ RUN export DEBIAN_FRONTEND=noninteractive && \
 
 COPY ./ ./
 
-ARG PATHPREFIX="m68k-amigaos"
+ARG PATHPREFIX="${TARGET}"
 ARG BINUTILS_BRANCH="amiga-2.47"
 ARG GCC_BRANCH="amiga16.2"
 
 ENV PATH="/opt/build-binutils:${PATH}" \
+    TARGET="${TARGET}" \
     PREFIX="/opt/${PATHPREFIX}" \
     HOST="x86_64-w64-mingw32ucrt" \
     BUILD_TRIPLET="x86_64-linux-gnu" \
@@ -39,6 +42,7 @@ RUN test "$(${CC} -dumpmachine)" = "${HOST}" && \
     command -v lha && \
     echo "BUILD_ARCH:      ${BUILD_TRIPLET}" && \
     echo "HOST_ARCH:       ${HOST}" && \
+    echo "TARGET:          ${TARGET}" && \
     echo "PREFIX:          ${PREFIX}" && \
     echo "BINUTILS_BRANCH: ${BINUTILS_BRANCH}" && \
     echo "GCC_BRANCH:      ${GCC_BRANCH}" && \
