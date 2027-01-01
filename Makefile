@@ -2333,6 +2333,7 @@ $(BUILD)/newlib/_done: $(BUILD)/newlib/newlib/Makefile $(NEWLIB_HEADERS_PREREQ) 
 ifeq ($(TARGET),ppc-warpos)
 	# Install the target headers and archives under the names used by the WarpOS driver.
 	$(L0)"install newlib"$(L1) $(MAKE) -C $(@D)/newlib install tooldir=$(@D)/install $(L2)
+	mkdir -p $(PREFIX)/$(TARGET)/lib $(PREFIX)/$(TARGET)/newlib/lib
 	rsync -a --no-group $(@D)/install/sys-include/ $(PREFIX)/$(TARGET)/newlib/include/
 	install -m 644 $(@D)/install/lib/libc.a $(PREFIX)/$(TARGET)/newlib/lib/libcwos.a
 	install -m 644 $(@D)/install/lib/{libglosswos,libm}.a $(PREFIX)/$(TARGET)/newlib/lib/
