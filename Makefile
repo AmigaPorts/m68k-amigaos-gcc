@@ -536,6 +536,7 @@ help:
 	echo "make clean-<target>      remove the target's build folder"
 	echo "make package             package the prefix folder for the destination host"
 	echo "make package-lha         package the prefix folder as an .lha archive"
+	echo "make newlib.library      build the optional shared Newlib for m68k (included in all)"
 	echo "make volamos             install the volamos simulator used by the testsuite, as all does"
 	echo "make check               run the pre-release tests (doc/testing.md)"
 	echo "make check-fast          run the quick tests; with check-gcc-fast, what CI runs on every build"
@@ -1831,6 +1832,14 @@ $(PROJECTS)/aros-stuff/pthreads/Makefile:
 NEWLIB_CFLAGS ?= $(CFLAGS_FOR_TARGET)
 NEWLIB_CXXFLAGS ?= $(NEWLIB_CFLAGS) -fno-exceptions -fno-rtti
 
+ifeq ($(TARGET),m68k-amigaos)
+all: newlib.library
+NEWLIB_LIBRARY_MAKE = $(MAKE) -C $(BUILD)/newlib -f $(PROJECTS)/newlib-cygwin/newlib/libc/sys/amigaos/Makefile.library PREFIX=$(PREFIX)
+.PHONY: newlib.library
+newlib.library: $(BUILD)/gcc/_libgcc_done $(BUILD)/libnix/_done
+	$(L0)"make newlib.library"$(L1) $(NEWLIB_LIBRARY_MAKE) install $(L2)
+endif
+
 NEWLIB_CONFIG := CC=$(TARGET)-gcc CXX=$(TARGET)-g++
 ifneq (,$(HOST))
   # A Canadian-cross build inherits HOST binutils from the environment.  Newlib
@@ -2114,6 +2123,16 @@ gcc-testsuite-setup: $(MIN_IF_MISSING)
 	[ "$$(readlink $(BUILD)/gcc/$(TARGET)/libnix)" = $(PREFIX)/$(TARGET)/libnix ] || \
 	  ln -sfn $(PREFIX)/$(TARGET)/libnix $(BUILD)/gcc/$(TARGET)/libnix
 	$(MAKE) --no-print-directory -C $(BUILD)/gcc/gcc site.exp
+
+ifeq ($(TARGET),m68k-amigaos)
+.PHONY: check-newlib.library
+check-newlib.library: $(call if-missing,$(BUILD)/newlib/newlib.library,newlib.library) $(SIM_PREREQ)
+	$(NEWLIB_LIBRARY_MAKE) check SIM=$(SIM_BIN)
+	printf '%s\n' '#include <string.h>' 'int main(void) { return strcmp("Amiga", "WarpOS") >= 0; }' | \
+	  $(TARGET)-gcc -mcrt=newlib -Os -fno-builtin -x c - -lnewlib -o $(BUILD)/newlib/check-installed
+	$(SIM_BIN) --sanitize --libs-dir $(PREFIX)/$(TARGET) $(BUILD)/newlib/check-installed
+check-fast: check-newlib.library
+endif
 
 # The quick tests, which CI runs on every build, along with check-gcc-fast.
 .PHONY: check-fast
