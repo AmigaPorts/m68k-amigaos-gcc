@@ -1,0 +1,809 @@
+#!/usr/bin/env python3
+"""Look for wrong code in the m68k compiler with random C programs.
+
+The host's gcc compiles each program with -fsanitize=address,undefined. Its
+output is the expected one, and a program with undefined behavior is skipped.
+The m68k gcc then compiles the program with random options, and the result
+runs in volamos. A program only depends on its kind and seed.
+
+  calls   functions with all kinds of arguments, and everything they can do
+  loops   small loops over pointers and structures
+  int64   64-bit arithmetic, comparisons and memory accesses
+
+A failed program stays in the work directory. With --baseline, another
+toolchain tries the same options, to tell a new bug from an old one.
+"""
+
+import argparse
+import functools
+import os
+import random
+import shlex
+import shutil
+import subprocess
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+INT64 = ["int64_t", "int64_t", "uint64_t"]
+ELEMS = ["uint8_t", "int8_t", "uint16_t", "int16_t", "uint32_t", "int32_t"]
+SCALARS = ELEMS + ["uint32_t", "int32_t", "uint64_t", "int64_t"]
+
+# Structures for pointer arguments, with their members.
+STRUCTS = {
+    "struct S": ["a", "b", "c", "d", "e", "in.x", "in.y", "bf1", "bf2"],
+    "struct T": ["u", "v", "w", "x"],
+}
+# Structures for arguments and results by value, with the types of their members.
+VALUES = {
+    "struct P2": {"h": "uint8_t", "l": "uint8_t"},
+    "struct P4": {"a": "uint16_t", "b": "uint16_t"},
+    "struct P6": {"a": "uint16_t", "b": "uint16_t", "c": "uint16_t"},
+    "struct P8": {"a": "uint32_t", "b": "uint32_t"},
+    "struct P12": {"a": "uint32_t", "b": "uint16_t", "c": "uint32_t"},
+}
+
+HEADER = """\
+#include <stdint.h>
+#include <stdio.h>
+struct S { uint8_t a; int16_t b; uint32_t c; uint16_t d; int32_t e; struct { uint8_t x; uint16_t y; } in;
+	unsigned bf1 : 5, bf2 : 11; uint8_t arr[8]; };
+struct T { uint16_t u; uint8_t v; int32_t w; int8_t x; };
+struct P2 { uint8_t h, l; };
+struct P4 { uint16_t a, b; };
+struct P6 { uint16_t a, b, c; };
+struct P8 { uint32_t a, b; };
+struct P12 { uint32_t a; uint16_t b; uint32_t c; };
+#define N 256
+""" + "".join(f"extern {t} b_{t}[2][N];\n" for t in ELEMS + ["int64_t", "uint64_t"]) + """\
+extern struct S gs[4];
+extern struct T gt[4];
+extern uint32_t g0, g1, g2;
+extern volatile uint32_t vol;
+uint32_t ext (uint32_t);
+static inline uint32_t fold (uint64_t x) { return (uint32_t) (x >> 32) * 31 + (uint32_t) x; }
+"""
+
+GLOBALS = "".join(f"{t} b_{t}[2][N];\n" for t in ELEMS + ["int64_t", "uint64_t"]) + """\
+struct S gs[4];
+struct T gt[4];
+uint32_t g0 = 0x1234567, g1 = 77, g2 = 0xfedcba98;
+volatile uint32_t vol = 3;
+uint32_t ext (uint32_t x) { g0 += x; return g0 ^ x; }
+"""
+
+# For arguments that are pointers to functions.
+CALLBACKS = """\
+static uint32_t cb0 (uint32_t x, const uint8_t *p) { return x * 3 + p[x & 7]; }
+static uint32_t cb1 (uint32_t x, const uint8_t *p) { return (x >> 27) ^ p[1]; }
+"""
+
+
+class Function:
+    def __init__(self, index, file):
+        self.index = index
+        self.file = file
+        self.name = f"f{index}"
+        self.params = []  # (kind, type)
+        self.ret = "uint32_t"
+        self.signature = ""
+        self.attributes = "__attribute__ ((noinline)) "
+        self.escapes = False  # its address is in a global variable
+        self.body = []
+        self.callers = set()  # files
+
+
+class Scope:
+    """What the statements of a block can use. A nested one starts as a copy."""
+
+    def __init__(self, function):
+        self.function = function
+        self.vars = []  # integers to read
+        self.lvals = []  # and to write
+        self.ptrs = []  # (name, element type)
+        self.fixed = set()  # the pointers that no loop moves
+        self.structs = []  # (pointer, structure)
+        self.values = []  # (name, structure)
+        self.callback = None
+        self.calls = 3
+        self.loops = 2
+
+    def copy(self):
+        new = Scope(self.function)
+        new.__dict__.update({k: v.copy() if isinstance(v, list) else v for k, v in self.__dict__.items()})
+        return new
+
+
+class Generator:
+    """The base of all kinds: the program around the functions, and helpers."""
+
+    def __init__(self, seed):
+        self.r = random.Random(seed)
+        self.names = 0
+        self.functions = []
+
+    def pick(self, seq):
+        return self.r.choice(seq)
+
+    def chance(self, p):
+        return self.r.random() < p
+
+    def new(self, prefix):
+        self.names += 1
+        return f"{prefix}{self.names}"
+
+    def element(self, t):
+        return f"b_{t}[{self.r.randrange(2)}] + {self.r.randrange(4, 60)}"
+
+    def function(self, index):
+        raise NotImplementedError
+
+    def argument(self, kind, t):
+        """An argument for the calls in main()."""
+        if kind == "ptr":
+            return self.element(t)
+        if kind == "struct":
+            return f"&{'gs' if t == 'struct S' else 'gt'}[{self.r.randrange(4)}]"
+        if kind == "value":
+            members = ", ".join(f"({m}) ({self.pick(['h', 's', '5u'])})" for m in VALUES[t].values())
+            return f"({t}) {{ {members} }}"
+        if kind == "double":
+            return "(double) (h & 0xffff)"
+        if kind == "callback":
+            return self.pick(["cb0", "cb1"])
+        if kind in ("count", "index", "depth"):
+            return str(self.r.randrange(*{"count": (1, 30), "index": (0, 40), "depth": (0, 4)}[kind]))
+        return f"({t}) {self.pick(['h', 's', '0u - h', '1u', '0xffu', '0u', '0x80000000u', '((uint64_t) s << 32 | h)'])}"
+
+    def result(self, f, call):
+        """The result of CALL to F as uint32_t."""
+        if f.ret in VALUES:
+            return f"(uint32_t) {call}.{self.pick(list(VALUES[f.ret]))}"
+        return f"fold ({call})" if "64" in f.ret else f"(uint32_t) {call}"
+
+    def program(self):
+        """The two files of the program."""
+        for i in range(self.r.randrange(3, 9)):
+            self.function(i)
+        for f in self.functions:
+            text = "\n".join(f.body)
+            for callee in self.functions:
+                if f"{callee.name} (" in text:
+                    callee.callers.add(f.file)
+        main = self.main()
+        files = [[HEADER + CALLBACKS], [HEADER + CALLBACKS]]
+        # A function is static if only its file calls it.
+        for f in self.functions:
+            linkage = "static " if f.callers <= {f.file} else ""
+            for i, lines in enumerate(files):
+                if not linkage or i == f.file:
+                    lines.append(f"{linkage}{f.attributes}{f.signature};")
+        files[0].append(GLOBALS)
+        for f in self.functions:
+            linkage = "static " if f.callers <= {f.file} else ""
+            files[f.file] += [f"{linkage}{f.signature}", "{", *f.body, "}", ""]
+            if f.escapes:
+                files[f.file].append(f"void *escape_{f.name} = (void *) {f.name};")
+        files[0] += main
+        return ["\n".join(lines) + "\n" for lines in files]
+
+    def main(self):
+        """Fill the memory, call every function twice, and print checksums."""
+        step = "s = s * 1103515245u + 12345u;"
+        lines = ["int main (void)", "{", "\tuint32_t s = 1, h = 0;", "\tfor (int i = 0; i < 2; i++)",
+                 "\t\tfor (int j = 0; j < N; j++) {", f"\t\t\t{step}"]
+        lines += [f"\t\t\tb_{t}[i][j] = ({t}) (s >> {self.r.randrange(3, 17)});" for t in ELEMS]
+        lines += ["\t\t\tuint64_t wide = (uint64_t) s << 32 | s * 99;",
+                  "\t\t\tb_int64_t[i][j] = ((int64_t) wide >> (j % 5 * 15)) / (j % 3 + 1);",
+                  "\t\t\tb_uint64_t[i][j] = wide >> (j % 7 * 9);", "\t\t}", "\tfor (int i = 0; i < 4; i++) {"]
+        for t, array in (("struct S", "gs"), ("struct T", "gt")):
+            lines += [f"\t\t{step} {array}[i].{m} = s >> 7;" for m in STRUCTS[t]]
+        lines += ["\t\tfor (int j = 0; j < 8; j++) gs[i].arr[j] = i * 31 + j;", "\t}"]
+        for first in (True, False):
+            for f in self.functions:
+                f.callers.add(0)
+                call = f"{f.name} ({', '.join(self.argument(k, t) for k, t in f.params)})"
+                lines.append(f"\th = h * 33 + {self.result(f, call)};")
+                if first:
+                    lines.append(f'\tprintf ("{f.name} %lx\\n", (unsigned long) h);')
+        memory = [f"(uint32_t) b_{t}[i][j]" for t in ELEMS] + ["fold (b_int64_t[i][j])", "7 * fold (b_uint64_t[i][j])"]
+        members = [f"(uint32_t) gs[i].{m}" for m in STRUCTS["struct S"]] + [f"(uint32_t) gt[i].{m}" for m in STRUCTS["struct T"]]
+        lines += ["\tfor (int i = 0; i < 2; i++)", "\t\tfor (int j = 0; j < N; j++)", f"\t\t\th = h * 33 + {' + '.join(memory)};",
+                  "\tfor (int i = 0; i < 4; i++)", f"\t\th = h * 33 + {' + '.join(members)};",
+                  '\tprintf ("end %lx %lx %lx %lx %lx\\n", (unsigned long) h, (unsigned long) g0, (unsigned long) g1,',
+                  "\t\t(unsigned long) g2, (unsigned long) vol);", "\treturn 0;", "}"]
+        return lines
+
+
+class Calls(Generator):
+    """Functions with up to 7 arguments of all kinds, which call each other.
+
+    Every expression has the type uint32_t, so that nothing can overflow.
+    """
+
+    def leaf(self, s):
+        r = self.r
+        choices = [lambda: self.pick(["g0", "g1", "g2"]), lambda: self.pick([
+            f"{r.randrange(16)}u", f"{r.randrange(256)}u", f"{r.randrange(65536)}u", f"{r.randrange(1 << 32)}u",
+            f"{1 << r.randrange(32)}u", f"{(1 << r.randrange(1, 32)) - 1}u", "0xffffu", "0xffu", "0xffff0000u"])]
+        if s.vars:
+            choices += [lambda: f"(uint32_t) {self.pick(s.vars)}"] * 5
+        if s.ptrs:
+            choices += [lambda: self.load(s)] * 3
+        if s.structs:
+            choices += [lambda: self.member(s)] * 3
+        if s.values:
+            choices += [lambda: self.value_member(s)] * 2
+        if self.chance(0.04):
+            return "vol"
+        return self.pick(choices)()
+
+    def load(self, s):
+        p, _ = self.pick(s.ptrs)
+        offset = self.r.randrange(-2, 4)
+        return f"(uint32_t) {p}[{offset}]" if offset else f"(uint32_t) *{p}"
+
+    def member(self, s):
+        p, t = self.pick(s.structs)
+        if t == "struct S" and self.chance(0.15):
+            return f"(uint32_t) {p}->arr[{self.expr(s, 1)} & 7]"
+        return f"(uint32_t) {p}->{self.pick(STRUCTS[t])}"
+
+    def value_member(self, s):
+        v, t = self.pick(s.values)
+        return f"(uint32_t) {v}.{self.pick(list(VALUES[t]))}"
+
+    def expr(self, s, depth=3):
+        r = self.r
+        if depth <= 0 or self.chance(0.2):
+            return self.leaf(s)
+        a = self.expr(s, depth - 1)
+        k = r.random()
+        if k < 0.42:
+            return f"({a} {self.pick('++--**&|^')} {self.expr(s, depth - 1)})"
+        if k < 0.58:
+            n = self.pick([r.randrange(1, 32), r.randrange(24, 32), r.randrange(11, 16), 16, 8])
+            return self.pick([f"({a} << {n})", f"({a} >> {n})", f"(uint32_t) ((int32_t) {a} >> {n})",
+                              f"(({a} << {n}) | ({a} >> {32 - n}))"])
+        if k < 0.70:
+            return f"(uint32_t) ({self.pick(ELEMS)}) {a}"
+        if k < 0.78:
+            mask = self.pick(["255", "127", "63", f"(({self.leaf(s)}) & 255)"])
+            return f"(uint32_t) b_{self.pick(ELEMS)}[{r.randrange(2)}][({a}) & {mask}]"
+        if k < 0.84:
+            return f"({self.condition(s, depth - 1)} ? {a} : {self.expr(s, depth - 1)})"
+        if k < 0.88:
+            return f"({a} {self.pick('/%')} ({self.leaf(s)} | 1u))"
+        if k < 0.91:
+            return f"(uint32_t) (((uint64_t) {a} * {self.leaf(s)}) >> {r.randrange(1, 40)})"
+        if k < 0.94:
+            return f"(uint32_t) ((int32_t) {a} {self.pick(['<', '>', '==', '<='])} (int32_t) {self.leaf(s)})"
+        return f"(0u - {a})" if k < 0.97 else f"(~{a})"
+
+    def condition(self, s, depth=1):
+        a, b = self.expr(s, depth), self.leaf(s)
+        if self.chance(0.3):
+            return f"({a} & {self.pick(['1u', '3u', '0x80u', '0x8000u'])})"
+        cast = self.pick(["", "(int32_t) ", "(uint16_t) ", "(int16_t) ", "(uint8_t) "])
+        return f"({cast}{a} {self.pick(['<', '>', '==', '!=', '<=', '>='])} {cast}{b})"
+
+    def call(self, s, callees):
+        """A call of one of CALLEES with arguments from S, as (function, text)."""
+        f = self.pick(callees)
+        s.calls -= 1
+        args = []
+        for kind, t in f.params:
+            own = {"ptr": [p for p, pt in s.ptrs if pt == t and p in s.fixed],
+                   "struct": [p for p, pt in s.structs if pt == t],
+                   "value": [v for v, vt in s.values if vt == t]}.get(kind, [])
+            if kind == "scalar":
+                args.append(f"({t}) {self.expr(s, 1)}")
+            elif own and self.chance(0.5):
+                args.append(self.pick(own))
+            elif kind == "value":
+                args.append(f"({t}) {{ {', '.join(f'({m}) ({self.expr(s, 1)})' for m in VALUES[t].values())} }}")
+            elif kind == "double":
+                args.append(f"(double) ({self.leaf(s)} & 0xffff)")
+            else:
+                args.append(self.argument(kind, t))
+        return f, f"{f.name} ({', '.join(args)})"
+
+    def statement(self, s, pad, depth, loop):
+        """A statement at the nesting DEPTH that is left, in a loop of the kind LOOP."""
+        r = self.r
+        k = r.random()
+        if k < 0.16 or (k < 0.38 and not s.ptrs):
+            op = self.pick(["+=", "+=", "^=", "=", "-=", "|=", "&="])
+            return [f"{pad}{self.pick(s.lvals)} {op} {self.expr(s)};"]
+        if k < 0.38:
+            return self.store(s, pad)
+        if k < 0.46 and s.structs:
+            p, t = self.pick(s.structs)
+            return [f"{pad}{p}->{self.pick(STRUCTS[t])} {self.pick(['=', '+=', '^='])} {self.expr(s, 2)};"]
+        callees = [f for f in self.functions if f.index < s.function.index]
+        if k < 0.52 and callees and s.calls > 0:
+            return [f"{pad}{self.pick(s.lvals)} {self.pick(['+=', '^='])} {self.result(*self.call(s, callees))};"]
+        if k < 0.70 and depth > 0:
+            lines = [f"{pad}if ({self.condition(s)}) {{"] + self.block(s.copy(), pad + "\t", depth - 1, loop)
+            if self.chance(0.35):
+                lines += [f"{pad}}} else {{"] + self.block(s.copy(), pad + "\t", depth - 1, loop)
+            return lines + [f"{pad}}}"]
+        if k < 0.84 and depth > 0 and s.loops > 0:
+            return self.loop(s, pad, depth - 1)
+        if k < 0.87 and loop:
+            return [f"{pad}if ({self.condition(s)}) break;"]
+        if k < 0.89 and loop == "for":
+            return [f"{pad}if ({self.condition(s)}) continue;"]
+        if k < 0.91:
+            return [f"{pad}vol += {self.leaf(s)};"]
+        name = self.new("t")
+        lines = [f"{pad}{self.pick(SCALARS)} {name} = {self.expr(s)};"]
+        s.vars.append(name)
+        s.lvals.append(name)
+        return lines
+
+    def store(self, s, pad):
+        """Write through a pointer, sometimes with other statements between the load and the store."""
+        p, t = self.pick(s.ptrs)
+        offset = self.pick([0, 0, 0, 0, 1, -1, 2])
+        target = f"{p}[{offset}]" if offset else f"*{p}"
+        form = self.r.randrange(5)
+        if form < 2:
+            return [f"{pad}{target} {self.pick(['+=', '^=', '-=', '|=', '&='])} ({t}) {self.expr(s, 2)};"]
+        if form == 2:
+            return [f"{pad}{target} = ({t}) {self.expr(s, 2)};"]
+        name = self.new("t")
+        lines = [f"{pad}{t} {name} = {target};"]
+        inner = s.copy()
+        for _ in range(self.r.randrange(3)):
+            lines += self.statement(inner, pad, 0, None)
+        s.vars.append(name)
+        return lines + [f"{pad}{target} = ({t}) ((uint32_t) {name} {self.pick('+-^|&')} {self.expr(inner, 1)});"]
+
+    def block(self, s, pad, depth, loop):
+        lines = []
+        for _ in range(self.r.randrange(1, 3)):
+            lines += self.statement(s, pad, depth, loop)
+        return lines
+
+    def loop(self, s, pad, depth):
+        """A loop that moves pointers of its own, at most 30 times by 2 elements."""
+        r = self.r
+        s.loops -= 1
+        inner = s.copy()
+        inner.loops = min(s.loops, 1) if depth > 0 else 0
+        inner.calls = min(s.calls, 1)
+        lines = [f"{pad}{{"]
+        steps = []
+        for _ in range(r.randrange(1, 4)):
+            p, t = self.new("p"), self.pick(ELEMS)
+            own = [q for q, qt in s.ptrs if qt == t and q in s.fixed]
+            lines.append(f"{pad}\t{t} *{p} = {self.pick(own) if own and self.chance(0.5) else self.element(t)};")
+            steps.append(f"{p} += 2" if self.chance(0.2) else f"{p}++")
+            inner.ptrs += [(p, t)] * 2
+        n = self.new("n")
+        count = self.pick([str(r.randrange(1, 30)), f"1 + ({self.leaf(s)} & 15)"])
+        lines.append(f"{pad}\t{self.pick(['int', 'unsigned', 'uint16_t', 'int16_t'])} {n} = {count};")
+        kind = self.pick(["for", "do", "while"])
+        if kind == "for":
+            lines.append(f"{pad}\tfor (; {n} > 0; {n}--, {', '.join(steps)}) {{")
+            steps = []
+        else:
+            lines.append(f"{pad}\tdo {{" if kind == "do" else f"{pad}\twhile ({n}-- > 0) {{")
+            r.shuffle(steps)
+        for _ in range(r.randrange(1, 6)):
+            lines += self.statement(inner, pad + "\t\t", depth, kind)
+            if steps and self.chance(0.4):
+                lines.append(f"{pad}\t\t{f'if ({self.condition(inner)}) ' if self.chance(0.1) else ''}{steps.pop()};")
+        lines += [f"{pad}\t\t{step};" for step in steps]
+        return lines + [f"{pad}\t}} while (--{n} > 0);" if kind == "do" else f"{pad}\t}}", f"{pad}}}"]
+
+    def function(self, index):
+        r = self.r
+        f = Function(index, r.randrange(2))
+        f.attributes = self.pick(["__attribute__ ((noinline)) "] * 5 + ["__attribute__ ((noipa)) ", ""])
+        f.ret = self.pick(["uint32_t"] * 4 + SCALARS + list(VALUES))
+        f.escapes = self.chance(0.1)
+        types = {"scalar": SCALARS, "ptr": ELEMS, "struct": list(STRUCTS), "value": list(VALUES), "double": ["double"],
+                 "callback": [None]}
+        for _ in range(r.randrange(8)):
+            kind = self.pick(["scalar"] * 6 + ["ptr"] * 4 + ["struct"] * 2 + ["value"] * 2 + ["double", "callback"])
+            f.params.append((kind, self.pick(types[kind])))
+        recursive = self.chance(0.2)
+        if recursive:
+            f.params.insert(r.randrange(len(f.params) + 1), ("depth", "int"))
+
+        s = Scope(f)
+        depth = None
+        params = []
+        for i, (kind, t) in enumerate(f.params):
+            name = f"a{i}"
+            params.append(f"{t} *{name}" if kind in ("ptr", "struct") else f"{t} {name}")
+            if kind == "scalar":
+                s.vars.append(name)
+                s.lvals.append(name)
+            elif kind == "ptr":
+                s.ptrs.append((name, t))
+                s.fixed.add(name)
+            elif kind == "struct":
+                s.structs.append((name, t))
+            elif kind == "value":
+                s.values.append((name, t))
+            elif kind == "double":
+                s.vars.append(name)
+            elif kind == "callback":
+                params[-1] = f"uint32_t (*{name}) (uint32_t, const uint8_t *)"
+                s.callback = name
+            elif kind == "depth":
+                depth = name
+        f.signature = f"{f.ret} {f.name} ({', '.join(params) or 'void'})"
+
+        body = [f"\tuint32_t acc = {self.expr(s, 2)};"]
+        s.vars.append("acc")
+        s.lvals += ["acc", "acc", "g1"]
+        for _ in range(r.randrange(1, 6)):
+            body += self.statement(s, "\t", 2, None)
+        if s.callback:
+            body.append(f"\tacc ^= {s.callback} ({self.expr(s, 1)}, b_uint8_t[0] + 5);")
+        if recursive:
+            args = [f"a{i} - 1" if kind == "depth" else f"({t}) {self.expr(s, 1)}" if kind == "scalar" else f"a{i}"
+                    for i, (kind, t) in enumerate(f.params)]
+            call = f"{f.name} ({', '.join(args)})"
+            body.append(f"\tif ({depth} > 0) " + (f"return {call};" if self.chance(0.5) else f"acc += {self.result(f, call)};"))
+        # A tail call, if there is a function with that result.
+        same = [callee for callee in self.functions if callee.ret == f.ret]
+        if same and self.chance(0.4):
+            body += ["\tg0 += acc;", f"\treturn {self.call(s, same)[1]};"]
+        elif f.ret in VALUES:
+            body += [f"\t{f.ret} result;", *(f"\tresult.{m} = {self.expr(s, 1)};" for m in VALUES[f.ret]), "\treturn result;"]
+        else:
+            body.append(f"\treturn ({f.ret}) {self.expr(s, 2)};")
+        f.body = body
+        self.functions.append(f)
+
+
+class Loops(Generator):
+    """Functions with one or two loops over pointers, which increment them in all places, and that
+    access a structure, often behind a condition.  Nothing is volatile, which stops many passes."""
+
+    def leaf(self, s):
+        k = self.r.random()
+        if k < 0.3:
+            p, _ = self.pick(s.ptrs)
+            offset = self.pick([0, 0, 0, 1, -1, 2])
+            return f"(uint32_t) {p}[{offset}]" if offset else f"(uint32_t) *{p}"
+        if k < 0.55:
+            return f"(uint32_t) s->{self.pick(STRUCTS[s.structs[0][1]])}"
+        if k < 0.9:
+            return f"(uint32_t) {self.pick(s.vars)}"
+        return self.pick(["1u", "3u", "255u", "65535u", "0x80000000u"])
+
+    def expr(self, s):
+        k = self.r.random()
+        a = self.leaf(s)
+        if k < 0.45:
+            return a
+        if k < 0.8:
+            return f"({a} {self.pick('+-&|^')} {self.leaf(s)})"
+        if k < 0.9:
+            return f"(uint32_t) b_{self.pick(ELEMS)}[{self.r.randrange(2)}][{a} & {self.pick(['(m & 255)', '(m & 255)', '255'])}]"
+        if k < 0.94:
+            return f"({a} {self.pick(['<<', '>>'])} {self.r.randrange(1, 32)})"
+        return f"((int32_t) {a} < 0 ? 0u - {a} : {a})"
+
+    def statement(self, s, pad, depth):
+        k = self.r.random()
+        if k < 0.42:
+            p, t = self.pick(s.ptrs)
+            offset = self.pick([0, 0, 0, 0, 0, 1, -1])
+            target = f"{p}[{offset}]" if offset else f"*{p}"
+            form = self.r.randrange(6)
+            if form < 2:
+                return [f"{pad}{target} {self.pick(['+=', '^=', '-=', '|=', '&='])} ({t}) {self.expr(s)};"]
+            if form < 4:
+                return [f"{pad}{target} = ({t}) {self.expr(s)};"]
+            x = self.new("t")
+            between = self.statement(s, pad, 0) if self.chance(0.5) else []
+            a, b = f"(uint32_t) {x}", self.expr(s)
+            if self.chance(0.5):
+                a, b = b, a
+            return [f"{pad}{t} {x} = {target};", *between, f"{pad}{target} = ({t}) ({a} {self.pick('+-&|^')} {b});"]
+        if k < 0.6:
+            return [f"{pad}{self.pick(['acc', 'acc', 'x'])} {self.pick(['+=', '^=', '-='])} {self.expr(s)};"]
+        if k < 0.66:
+            return [f"{pad}s->{self.pick(STRUCTS[s.structs[0][1]])} {self.pick(['=', '+='])} {self.expr(s)};"]
+        if k < 0.72:
+            return [f"{pad}if ({self.expr(s)} {self.pick(['==', '>', '<'])} {self.expr(s)}) break;"]
+        if k < 0.76:
+            return [f"{pad}acc ^= ext ({self.expr(s)});"]
+        if not depth:
+            return [f"{pad}acc += {self.expr(s)};"]
+        lines = [f"{pad}if ({self.expr(s)} {self.pick(['>', '<', '!=', '&'])} {self.expr(s)}) {{"]
+        for _ in range(self.r.randrange(1, 3)):
+            lines += self.statement(s, pad + "\t", depth - 1)
+        return lines + [f"{pad}}}"]
+
+    def loop(self, s, pad, nested):
+        r = self.r
+        lines = [f"{pad}{{"]
+        moved = s.ptrs
+        if nested:
+            # The function's pointers are the outer loop's.
+            s = s.copy()
+            moved = [(self.new("q"), self.pick(ELEMS)) for _ in range(r.randrange(1, 3))]
+            lines += [f"{pad}\t{t} *{p} = {self.element(t)};" for p, t in moved]
+            s.ptrs += moved * 2
+        n = self.new("n")
+        count = self.pick(["n", "1 + (x & 7)", "9"])
+        lines.append(f"{pad}\t{self.pick(['int', 'uint16_t', 'int16_t', 'unsigned'])} {n} = {count};")
+        steps = [f"{p}++" for p, _ in moved]
+        r.shuffle(steps)
+        kind = self.pick(["for", "do", "while"])
+        header = ""
+        if kind == "for" and self.chance(0.5):
+            header, steps = "".join(f", {step}" for step in steps), []
+        lines.append({"for": f"{pad}\tfor (; {n} > 0; {n}--{header}) {{", "do": f"{pad}\tdo {{",
+                      "while": f"{pad}\twhile ({n}-- > 0) {{"}[kind])
+        for _ in range(r.randrange(1, 5)):
+            lines += self.statement(s, pad + "\t\t", 1)
+            if not nested and s.loops and self.chance(0.15):
+                s.loops = 0
+                lines += self.loop(s, pad + "\t\t", True)
+            if steps and self.chance(0.4):
+                lines.append(f"{pad}\t\t{steps.pop()};")
+        lines += [f"{pad}\t\t{step};" for step in steps]
+        return lines + [f"{pad}\t}} while (--{n} > 0);" if kind == "do" else f"{pad}\t}}", f"{pad}}}"]
+
+    def function(self, index):
+        f = Function(index, self.r.randrange(2))
+        f.ret = self.pick(["uint32_t", "uint32_t", "uint16_t", "int"])
+        s = Scope(f)
+        s.ptrs = [(f"p{i}", self.pick(ELEMS)) for i in range(self.r.randrange(1, 4))]
+        if self.chance(0.4):
+            s.ptrs = [(p, s.ptrs[0][1]) for p, _ in s.ptrs]
+        s.structs = [("s", self.pick(list(STRUCTS)))]
+        s.vars = ["x", "x", "acc", "n", "m"]
+        s.loops = 1
+        params = [("ptr", t, f"{t} *{p}") for p, t in s.ptrs]
+        params.append(("struct", s.structs[0][1], f"{s.structs[0][1]} *s"))
+        mask = self.pick(["uint16_t", "uint32_t", "uint8_t"])
+        params += [("count", "int", "int n"), ("scalar", mask, f"{mask} m"), ("scalar", "uint32_t", "uint32_t x")]
+        self.r.shuffle(params)
+        f.params = [(kind, t) for kind, t, _ in params]
+        f.signature = f"{f.ret} {f.name} ({', '.join(text for _, _, text in params)})"
+        f.body = ["\tuint32_t acc = 0;", *self.loop(s, "\t", False)]
+        # Where the pointers are behind the loop.
+        f.body += [f"\tacc = acc * 5 + {p}[{self.r.randrange(-1, 2)}];" for p, _ in s.ptrs if self.chance(0.5)]
+        f.body.append("\treturn acc;")
+        self.functions.append(f)
+
+
+class Int64(Generator):
+    """Functions with 64-bit arithmetic.  Every expression has the type uint64_t."""
+
+    def memory(self, s):
+        p, _ = self.pick(s.ptrs)
+        k = self.r.random()
+        if k < 0.3:
+            return f"{p}[{self.r.randrange(-2, 4)}]"
+        return f"{p}[{self.pick(['i', 'i', 'j', 'i + 1', 'i & 7', 'i + j'])}]" if k < 0.75 else f"*{p}"
+
+    def leaf(self, s):
+        r = self.r
+        k = r.random()
+        if k < 0.35:
+            return f"(uint64_t) {self.pick(s.lvals)}"
+        if k < 0.6:
+            return f"(uint64_t) {self.memory(s)}"
+        if k < 0.75:
+            return f"(uint64_t) ({self.pick(ELEMS)}) {self.pick(s.vars)}"
+        if k < 0.85:
+            return f"(uint64_t) {self.pick(s.vars)}"
+        return self.pick(["0ull", "1ull", "0xffull", "0xffffffffull", "0x100000000ull", "0x8000000000000000ull",
+                          f"{r.randrange(1 << 20)}ull", f"{r.randrange(1 << 62)}ull"])
+
+    def expr(self, s, depth=2):
+        if depth <= 0 or self.chance(0.25):
+            return self.leaf(s)
+        a = self.expr(s, depth - 1)
+        n = self.pick([1, 1, 2, 3, 8, 15, 16, 17, 24, 31, 32, 32, 33, 40, 48, 62, 63, 63])
+        k = self.r.random()
+        if k < 0.25:
+            return f"({a} {self.pick('++--&|^')} {self.expr(s, depth - 1)})"
+        if k < 0.37:
+            return f"({a} {self.pick(['<<', '>>'])} {n})"
+        if k < 0.52:
+            return f"(uint64_t) ((int64_t) {a} >> {n})"
+        if k < 0.64:
+            return f"(uint64_t) ((int64_t) {a} {self.pick('/%')} {self.pick([2, 4, 8, 16, 256, 1 << 32, 3, 10])})"
+        if k < 0.70:
+            return f"({a} + ({a} >> 63))"
+        if k < 0.76:
+            return f"({a} * {self.pick(['3u', '5u', '10u', '0x10001u', self.leaf(s)])})"
+        if k < 0.84:
+            return f"({self.condition(s, depth - 1)} ? {a} : {self.leaf(s)})"
+        if k < 0.90:
+            return f"(uint64_t) ({self.pick(ELEMS)}) {a}"
+        return f"(uint64_t) {self.condition(s, depth - 1)}" if k < 0.95 else f"({self.pick(['0 - ', '~'])}{a})"
+
+    def condition(self, s, depth=1):
+        sign = self.pick(["(int64_t) ", "(int64_t) ", ""])
+        b = self.pick(["0", "0", "0", "1", "8", "-1" if sign else "2", sign + self.leaf(s)])
+        return f"({sign}{self.expr(s, depth)} {self.pick(['<', '>', '<=', '>=', '==', '!='])} {b})"
+
+    def statement(self, s, pad, depth):
+        k = self.r.random()
+        if k < 0.4:
+            return [f"{pad}{self.memory(s)} {self.pick(['=', '=', '=', '+=', '-=', '^=', '&=', '|='])} {self.expr(s)};"]
+        if k < 0.6:
+            return [f"{pad}{self.pick(s.lvals)} = {self.expr(s)};"]
+        if k < 0.7:
+            return [f"{pad}x += (uint32_t) ({self.expr(s)} >> {self.pick([0, 31, 32, 33, 48])});"]
+        if k < 0.8 or not depth:
+            return [f"{pad}x ^= {self.condition(s)};"]
+        if k < 0.93:
+            lines = [f"{pad}if {self.condition(s)} {{"] + self.statement(s, pad + "\t", 0)
+            if self.chance(0.4):
+                lines += [f"{pad}}} else {{"] + self.statement(s, pad + "\t", 0)
+            return lines + [f"{pad}}}"]
+        p, t = self.pick(s.ptrs)
+        q, n = self.new("q"), self.new("n")
+        store = f"*{q}{self.pick(['++', ''])} {self.pick(['=', '+=', '^='])} ({t}) {self.expr(s)};"
+        if t == "int64_t":
+            store = store.replace("+=", "^=")
+        return [f"{pad}{t} *{q} = {p};", f"{pad}for (int {n} = {self.r.randrange(1, 9)}; {n}; {n}--)", f"{pad}\t{store}"]
+
+    def function(self, index):
+        r = self.r
+        f = Function(index, r.randrange(2))
+        f.ret = self.pick(["int64_t", "uint64_t", "uint32_t"])
+        s = Scope(f)
+        s.ptrs = [(f"p{i}", self.pick(INT64)) for i in range(r.randrange(1, 3))]
+        wide = [(f"w{i}", self.pick(INT64)) for i in range(r.randrange(3))]
+        s.vars = ["x", "x", "i", "j"]
+        params = [("ptr", t, f"{t} *{p}") for p, t in s.ptrs] + [("scalar", t, f"{t} {w}") for w, t in wide]
+        params += [("index", "int", "int i"), ("index", "int", "int j"), ("scalar", "uint32_t", "uint32_t x")]
+        r.shuffle(params)
+        f.params = [(kind, t) for kind, t, _ in params]
+        f.signature = f"{f.ret} {f.name} ({', '.join(text for _, _, text in params)})"
+        s.lvals = [w for w, _ in wide] or ["x"]
+        f.body = [f"\t{self.pick(INT64)} v = {self.expr(s)};"]
+        s.lvals = [w for w, _ in wide] + ["v"]
+        for _ in range(r.randrange(4)):
+            f.body += self.statement(s, "\t", 1)
+        f.body.append(f"\treturn ({f.ret}) {self.expr(s)};")
+        self.functions.append(f)
+
+
+KINDS = {"calls": Calls, "loops": Loops, "int64": Int64}
+
+# gcc's options for a CPU, and volamos's.
+CPUS = [
+    (["-m68000"], ["--cpu", "68000"]),
+    (["-m68000"], ["--cpu", "68000"]),
+    (["-m68020"], ["--cpu", "68020"]),
+    (["-m68020", "-m68881"], ["--cpu", "68020", "--fpu"]),
+    (["-m68040", "-m68881"], ["--cpu", "68040", "--fpsp"]),
+    (["-m68060", "-m68881"], ["--cpu", "68060", "--fpsp"]),
+]
+LEVELS = ["-O1", "-O2", "-O2", "-O2", "-O3", "-Os", "-Os", "-Og", "-Oz"]
+EXTRAS = [
+    "-fomit-frame-pointer", "-fno-omit-frame-pointer", "-funroll-loops", "-frename-registers", "-fweb", "-fipa-pta", "-g",
+    "-fno-inline", "-fno-ipa-sra", "-fno-ipa-cp", "-fno-ipa-ra", "-fno-ivopts", "-fno-tree-sink", "-fno-tree-pre",
+    "-fno-tree-ter", "-fno-gcse", "-fno-schedule-insns2", "-fno-shrink-wrap", "-fno-optimize-sibling-calls",
+    "-fno-strict-aliasing", "-fnon-call-exceptions", "-ffixed-d2", "-ffixed-a2", "-mregparm", "-mregparm=1", "-mregparm=4",
+]
+
+
+def random_options(r):
+    """Random options for gcc and volamos."""
+    cpu, sim = r.choice(CPUS)
+    flags = [*cpu, r.choice(LEVELS), *r.sample(EXTRAS, r.choice([0, 1, 1, 2, 3]))]
+    k = r.random()
+    if k < 0.2:
+        flags.append("-fbaserel")
+    elif k < 0.3 and "-m68000" not in cpu:
+        flags.append("-fbaserel32")
+    if r.random() < 0.3:
+        flags.append("-flto")
+    if r.random() < 0.3:
+        flags.append("-mcrt=nix20")
+    return flags, sim
+
+
+def run(command, **kwargs):
+    """The exit status and the output of COMMAND."""
+    try:
+        p = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=120, check=False, **kwargs)
+        return p.returncode, p.stdout.decode("latin-1")
+    except subprocess.TimeoutExpired:
+        return "timeout", ""
+
+
+def attempt(args, prefix, name, files, options):
+    """Build and run FILES. Returns what went wrong or None, the output, and the two commands."""
+    flags, sim = options
+    exe = os.path.join(os.path.dirname(files[0]), name)
+    build = [os.path.join(prefix, "bin/m68k-amigaos-gcc"), "-w", *flags, *files, "-o", exe]
+    execute = [args.sim, *sim, "--sanitize", "--dirty-heap", "--stack", "256K", "--max-instructions", "300M", "--", exe]
+    commands = [shlex.join(build), shlex.join(execute)]
+    status, output = run(build)
+    if status:
+        return "gcc failed", output, commands
+    status, output = run(execute)
+    return (f"volamos: {status}" if status else None), output, commands
+
+
+def check(args, seed):
+    """Test one program. Returns "ok", "skipped" or "FAILED", and a report."""
+    work = os.path.join(args.work, f"{args.kind}-{seed}")
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    files = [os.path.join(work, name) for name in ("a.c", "b.c")]
+    for path, text in zip(files, KINDS[args.kind](seed).program(), strict=True):
+        with open(path, "w", encoding="ascii") as f:
+            f.write(text)
+
+    host = os.path.join(work, "host")
+    status, output = run([args.host_gcc, "-w", "-std=gnu17", "-O1", "-fsanitize=address,undefined",
+                          "-fno-sanitize-recover=undefined", *files, "-o", host])
+    if status:
+        return "FAILED", [f"{args.host_gcc} can't compile {work}:", output]
+    status, expected = run([host], env={"ASAN_OPTIONS": "detect_leaks=0"})
+    if status == "timeout":
+        return "FAILED", [f"{host} doesn't end"]
+    if status:
+        shutil.rmtree(work)
+        return "skipped", []
+
+    r = random.Random(seed)
+    report = []
+    for i in range(args.configs):
+        options = random_options(r)
+        error, output, commands = attempt(args, args.prefix, f"new{i}", files, options)
+        if not error and output == expected:
+            continue
+        line = f"{' '.join(options[0])}: {error or 'wrong output'}"
+        if args.baseline:
+            old_error, old_output, _ = attempt(args, args.baseline, f"old{i}", files, options)
+            line += ", and the baseline is right" if not old_error and old_output == expected else ", as with the baseline"
+        report += [line, *(f"    {command}" for command in commands)]
+        if error:
+            report += [f"    {text}" for text in output.splitlines()[:3]]
+    if report:
+        with open(os.path.join(work, "expected"), "w", encoding="ascii") as f:
+            f.write(expected)
+        return "FAILED", report
+    shutil.rmtree(work)
+    return "ok", []
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("prefix", help="the toolchain to test")
+    parser.add_argument("--kind", choices=KINDS, default="calls", help="the kind of program (default: calls)")
+    parser.add_argument("--seed", type=int, default=0, help="the first seed (default: 0)")
+    parser.add_argument("--count", type=int, default=1000, help="the number of programs (default: 1000)")
+    parser.add_argument("--configs", type=int, default=5, help="sets of options for each program (default: 5)")
+    parser.add_argument("--baseline", metavar="PREFIX", help="another toolchain to try after a failure")
+    parser.add_argument("--work", default="build-fuzz", help="where the programs go (default: build-fuzz)")
+    parser.add_argument("--sim", metavar="VOLAMOS", help="the simulator (default: the one in the prefix)")
+    parser.add_argument("--host-gcc", default="gcc", help="the host's compiler (default: gcc)")
+    parser.add_argument("-j", "--jobs", type=int, default=os.cpu_count(), help="programs to test at once")
+    args = parser.parse_args()
+    args.prefix = os.path.abspath(args.prefix)
+    args.work = os.path.abspath(args.work)
+    args.sim = args.sim or os.path.join(args.prefix, "bin/volamos")
+
+    totals = {"ok": 0, "skipped": 0, "FAILED": 0}
+    seeds = range(args.seed, args.seed + args.count)
+    with ProcessPoolExecutor(args.jobs) as pool:
+        for seed, (state, report) in zip(seeds, pool.map(functools.partial(check, args), seeds), strict=True):
+            totals[state] += 1
+            if state == "FAILED":
+                print(f"{args.kind} {seed}", *report, sep="\n", flush=True)
+    print(f"{args.kind}: {totals['ok']} right, {totals['FAILED']} failed, {totals['skipped']} skipped for undefined behavior")
+    return 1 if totals["FAILED"] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

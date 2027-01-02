@@ -2373,6 +2373,7 @@ SHELL_SCRIPTS = \
 	.github/scripts/override-repos.sh \
 	.github/scripts/pr-status.sh
 PYTHON_SCRIPTS = \
+	scripts/fuzz-gcc \
 	.github/scripts/ci-command.py
 
 .PHONY: check-shell
