@@ -749,6 +749,8 @@ def check(args, seed):
     if status:
         return "FAILED", [f"{args.host_gcc} can't compile {work}:", output]
     status, expected = run([host], env={"ASAN_OPTIONS": "detect_leaks=0"})
+    if status == "timeout":
+        return "FAILED", [f"{host} doesn't end"]
     if status:
         shutil.rmtree(work)
         return "skipped", []
